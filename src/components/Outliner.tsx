@@ -42,43 +42,43 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
   };
 
   return (
-    <div className="p-8 h-full overflow-hidden flex flex-col items-center">
+    <div className="p-4 sm:p-8 h-full overflow-y-auto flex flex-col items-center">
       <div className="max-w-2xl mx-auto w-full flex-1 flex flex-col justify-center">
-        <div className="bg-gradient-to-br from-indigo-900/40 to-purple-900/40 border border-purple-500/30 rounded-2xl p-8 shadow-2xl backdrop-blur-sm relative overflow-hidden">
+        <div className="bg-gradient-to-br from-indigo-900/40 to-purple-900/40 border border-purple-500/30 rounded-2xl p-4 sm:p-8 shadow-2xl backdrop-blur-sm relative overflow-hidden">
           
-          <div className="absolute top-0 right-0 -mr-16 -mt-16 text-purple-500/10">
+          <div className="absolute top-0 right-0 -mr-16 -mt-16 text-purple-500/10 hidden sm:block">
             <Sparkles className="w-64 h-64" />
           </div>
 
           <div className="relative z-10">
-            <h2 className="text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-indigo-400 mb-2 flex items-center gap-3">
-              <Sparkles className="w-8 h-8 text-purple-400" />
+            <h2 className="text-2xl sm:text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-indigo-400 mb-2 flex items-center gap-3">
+              <Sparkles className="w-6 h-6 sm:w-8 sm:h-8 text-purple-400" />
               AI Story Outliner
             </h2>
-            <p className="text-gray-400 mb-8 leading-relaxed">
+            <p className="text-gray-400 mb-6 sm:mb-8 leading-relaxed text-sm sm:text-base">
               Tuliskan 1 kalimat ide mentah Anda dan tentukan jumlah bab. Fictify akan membuat <span className="text-purple-300 font-semibold">Plot Induk</span> untuk seluruh bab, lalu menulisnya satu per satu saat Anda siap!
             </p>
 
-            <div className="space-y-6">
+            <div className="space-y-4 sm:space-y-6">
               <div>
                 <label className="block text-sm font-medium text-gray-300 mb-2">Premis Cerita Utama</label>
                 <textarea 
                   value={premise}
                   onChange={e => setPremise(e.target.value)}
                   disabled={isLoading}
-                  className="w-full bg-gray-900/80 border border-purple-500/30 rounded-xl p-4 text-gray-100 focus:outline-none focus:border-purple-500 resize-none h-32 shadow-inner"
+                  className="w-full bg-gray-900/80 border border-purple-500/30 rounded-xl p-4 text-gray-100 focus:outline-none focus:border-purple-500 resize-none h-24 sm:h-32 shadow-inner text-sm"
                   placeholder="Contoh: Seorang koki jenius yang tidak sengaja menemukan resep masakan dari dunia iblis..."
                 />
               </div>
 
               <div>
                 <label className="block text-sm font-medium text-gray-300 mb-2">Jumlah Bab</label>
-                <div className="flex flex-wrap gap-2">
+                <div className="flex flex-wrap gap-1.5 sm:gap-2">
                   {BAB_COUNT_OPTIONS.map(count => (
                     <button
                       key={count}
                       onClick={() => setBabCount(count)}
-                      className={`px-4 py-2 rounded-lg text-sm font-semibold transition-all cursor-pointer ${
+                      className={`px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-semibold transition-all cursor-pointer ${
                         babCount === count
                           ? 'bg-purple-600 text-white shadow-lg shadow-purple-900/40'
                           : 'bg-gray-800 text-gray-400 hover:bg-gray-700 border border-gray-700'
@@ -96,7 +96,7 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
                   value={writingStyle}
                   onChange={e => onWritingStyleChange(e.target.value as WritingStyle)}
                   disabled={isLoading}
-                  className="w-full bg-gray-900/80 border border-purple-500/30 rounded-xl px-4 py-3 text-gray-100 focus:outline-none focus:border-purple-500 disabled:opacity-50"
+                  className="w-full bg-gray-900/80 border border-purple-500/30 rounded-xl px-4 py-3 text-gray-100 focus:outline-none focus:border-purple-500 disabled:opacity-50 text-sm"
                 >
                   {WRITING_STYLE_OPTIONS.map(opt => (
                     <option key={opt.value} value={opt.value}>{opt.label}</option>
@@ -108,7 +108,7 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
               <button 
                 onClick={generatePlot}
                 disabled={isLoading || !premise.trim()}
-                className="w-full py-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold tracking-wide shadow-lg shadow-purple-900/50 transition-all active:scale-[0.98] flex items-center justify-center gap-3 disabled:opacity-50 disabled:active:scale-100 cursor-pointer"
+                className="w-full py-3 sm:py-4 rounded-xl bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-bold tracking-wide shadow-lg shadow-purple-900/50 transition-all active:scale-[0.98] flex items-center justify-center gap-3 disabled:opacity-50 disabled:active:scale-100 cursor-pointer text-sm sm:text-base"
               >
                 {isLoading ? (
                   <>
@@ -124,7 +124,7 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
               </button>
             </div>
 
-            <div className="mt-6 p-4 bg-gray-900/50 rounded-xl border border-gray-800">
+            <div className="mt-4 sm:mt-6 p-3 sm:p-4 bg-gray-900/50 rounded-xl border border-gray-800">
               <p className="text-xs text-gray-400 leading-relaxed">
                 <strong className="text-purple-400">Cara Kerja Baru:</strong> AI akan membuat kerangka (plot induk) untuk {babCount} bab terlebih dahulu. 
                 Setelah itu, Anda bisa membaca dan mengedit Bab 1, lalu klik <strong className="text-emerald-400">"Generate Bab Selanjutnya"</strong> 
