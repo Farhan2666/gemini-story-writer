@@ -14,7 +14,7 @@ interface UseStoryNodesReturn {
   addChapter: (parentId?: string | null) => string | null;
   addFolder: (parentId?: string | null) => void;
   renameNode: (id: string, currentTitle: string) => void;
-  deleteNode: (id: string, novelMeta?: NovelMeta | null, saveNovelMeta?: (meta: NovelMeta | null) => void) => void;
+  deleteNode: (id: string, showToast?: (msg: string) => void, novelMeta?: NovelMeta | null, saveNovelMeta?: (meta: NovelMeta | null) => void) => boolean;
   toggleFolderExpand: (id: string) => void;
   moveNode: (id: string, targetParentId: string | null) => void;
   updateNodeContent: (id: string, content: string) => void;

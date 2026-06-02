@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -335,6 +335,8 @@ export default function App() {
       );
     }
 
+    const m = novelMetaHook.novelMeta;
+
     if (ui.activeTab === 'world') {
       return <WorldManager />;
     }
@@ -383,52 +385,52 @@ export default function App() {
         <div className={`flex-1 overflow-auto p-3 sm:p-6 lg:p-8 relative transition-all duration-500 ${ui.isZenMode ? 'bg-black' : ''}`}>
         <div className={`max-w-3xl mx-auto rounded-xl shadow-xl overflow-hidden relative transition-all duration-500 ${ui.isZenMode ? 'bg-black border-transparent' : 'bg-gray-800/30 border border-gray-700/50'}`}>
            
-           {novelMetaHook.novelMeta && (
+            {m && (
              <div className="px-4 pt-4 pb-0 flex items-center justify-between border-b border-gray-700/30">
                <div className="flex items-center gap-2">
                  <div className="flex gap-1">
-                   {Array.from({ length: Math.min(novelMetaHook.novelMeta.targetBabCount, 50) }).map((_, i) => (
-                     <div
-                       key={i}
-                       className={`w-2 h-2 rounded-full ${
-                         i < novelMetaHook.novelMeta.generatedBabCount
-                           ? 'bg-emerald-500'
-                           : i === novelMetaHook.novelMeta.generatedBabCount
-                           ? 'bg-purple-500 animate-pulse'
-                           : 'bg-gray-700'
-                       }`}
-                       title={`Bab ${i + 1}`}
-                     />
-                   ))}
-                   {novelMetaHook.novelMeta.targetBabCount > 50 && (
-                     <span className="text-[10px] text-gray-500 ml-1">+{novelMetaHook.novelMeta.targetBabCount - 50}</span>
-                   )}
-                 </div>
-                 <span className="text-xs text-gray-500 ml-2">
-                   {novelMetaHook.novelMeta.generatedBabCount} / {novelMetaHook.novelMeta.targetBabCount} bab
-                   {novelMetaHook.novelMeta.isComplete && ' ✅ Selesai'}
-                 </span>
-               </div>
-               <div className="flex gap-2">
-                  {!novelMetaHook.novelMeta.isComplete && novelMetaHook.novelMeta.generatedBabCount < novelMetaHook.novelMeta.targetBabCount && (
-                   <button
-                      onClick={() => novelMetaHook.generateNextChapter(
-                        editor, nodesHook.nodes, nodesHook.activeChapterId,
-                        nodesHook.setNodes, nodesHook.setActiveChapterId, ui.showToast,
-                        ui.writingStyle,
+                    {Array.from({ length: Math.min(m.targetBabCount, 50) }).map((_, i) => (
+                      <div
+                        key={i}
+                        className={`w-2 h-2 rounded-full ${
+                          i < m.generatedBabCount
+                            ? 'bg-emerald-500'
+                            : i === m.generatedBabCount
+                            ? 'bg-purple-500 animate-pulse'
+                            : 'bg-gray-700'
+                        }`}
+                        title={`Bab ${i + 1}`}
+                      />
+                    ))}
+                    {m.targetBabCount > 50 && (
+                      <span className="text-[10px] text-gray-500 ml-1">+{m.targetBabCount - 50}</span>
+                    )}
+                  </div>
+                  <span className="text-xs text-gray-500 ml-2">
+                    {m.generatedBabCount} / {m.targetBabCount} bab
+                    {m.isComplete && ' ✅ Selesai'}
+                  </span>
+                </div>
+                <div className="flex gap-2">
+                   {!m.isComplete && m.generatedBabCount < m.targetBabCount && (
+                    <button
+                       onClick={() => novelMetaHook.generateNextChapter(
+                         editor, nodesHook.nodes, nodesHook.activeChapterId,
+                         nodesHook.setNodes, nodesHook.setActiveChapterId, ui.showToast,
+                         ui.writingStyle,
+                       )}
+                      disabled={novelMetaHook.isGenerating}
+                      className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-500 disabled:bg-purple-800/50 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow-lg shadow-purple-900/20 transition-all cursor-pointer disabled:cursor-not-allowed"
+                    >
+                      {novelMetaHook.isGenerating ? (
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      ) : (
+                        <Wand2 className="w-3.5 h-3.5" />
                       )}
-                     disabled={novelMetaHook.isGenerating}
-                     className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-500 disabled:bg-purple-800/50 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow-lg shadow-purple-900/20 transition-all cursor-pointer disabled:cursor-not-allowed"
-                   >
-                     {novelMetaHook.isGenerating ? (
-                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                     ) : (
-                       <Wand2 className="w-3.5 h-3.5" />
-                     )}
-                     {novelMetaHook.isGenerating ? 'Menulis...' : 'Generate Bab Selanjutnya'}
-                   </button>
-                 )}
-                  {!novelMetaHook.novelMeta.isComplete && (
+                      {novelMetaHook.isGenerating ? 'Menulis...' : 'Generate Bab Selanjutnya'}
+                    </button>
+                  )}
+                   {!m.isComplete && (
                     <button
                       onClick={novelMetaHook.handleTamatkanCerita}
                       disabled={novelMetaHook.isGenerating}
