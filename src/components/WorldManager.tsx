@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Globe, Save } from 'lucide-react';
+import { getWorldview, setWorldview as persistWorldview } from '../utils/storage';
 
 export default function WorldManager() {
   const [worldData, setWorldData] = useState({
@@ -10,15 +11,25 @@ export default function WorldManager() {
   const [savedMessage, setSavedMessage] = useState(false);
 
   useEffect(() => {
-    const saved = localStorage.getItem('fictify-worldview');
-    if (saved) {
-      try {
-        setWorldData(JSON.parse(saved));
-      } catch(e) {}
-    }
+    (async () => {
+      const saved = await getWorldview();
+      if (Object.keys(saved).length > 0) {
+        setWorldData(saved as any);
+      } else {
+        const ls = localStorage.getItem('fictify-worldview');
+        if (ls) {
+          try {
+            const parsed = JSON.parse(ls);
+            setWorldData(parsed);
+            await persistWorldview(parsed);
+          } catch(e) {}
+        }
+      }
+    })();
   }, []);
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    await persistWorldview(worldData);
     localStorage.setItem('fictify-worldview', JSON.stringify(worldData));
     setSavedMessage(true);
     setTimeout(() => setSavedMessage(false), 3000);

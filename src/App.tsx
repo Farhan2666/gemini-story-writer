@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, Suspense, lazy } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -10,16 +10,17 @@ import {
   Sun, Moon, BarChart3, CheckCircle2, BookOpen
 } from 'lucide-react';
 
-import CharacterManager from './components/CharacterManager';
-import WorldManager from './components/WorldManager';
 import AIPanel from './components/AIPanel';
-import AIChatPanel from './components/AIChatPanel';
-import NotesManager from './components/NotesManager';
-import Outliner from './components/Outliner';
-import CoverGenerator from './components/CoverGenerator';
-import CloudManager from './components/CloudManager';
-import CharacterMindMap from './components/CharacterMindMap';
-import APISettings from './components/APISettings';
+
+const CharacterManager = lazy(() => import('./components/CharacterManager'));
+const WorldManager = lazy(() => import('./components/WorldManager'));
+const AIChatPanel = lazy(() => import('./components/AIChatPanel'));
+const NotesManager = lazy(() => import('./components/NotesManager'));
+const Outliner = lazy(() => import('./components/Outliner'));
+const CoverGenerator = lazy(() => import('./components/CoverGenerator'));
+const CloudManager = lazy(() => import('./components/CloudManager'));
+const CharacterMindMap = lazy(() => import('./components/CharacterMindMap'));
+const APISettings = lazy(() => import('./components/APISettings'));
 
 import { useUISettings } from './hooks/useUISettings';
 import { useStoryNodes } from './hooks/useStoryNodes';
@@ -924,7 +925,9 @@ export default function App() {
         )}
 
         {/* Dynamic Content */}
-        {renderContent()}
+        <Suspense fallback={<div className="flex-1 flex items-center justify-center p-8 text-gray-500 animate-pulse">Memuat modul...</div>}>
+          {renderContent()}
+        </Suspense>
       </div>
 
       {/* Right AI Panel (Only visible in Editor mode) */}

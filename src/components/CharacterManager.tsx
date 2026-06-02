@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import { Plus, User, Trash2, Edit3, X, Check } from 'lucide-react';
 
 import type { Character } from '../types';
+import { getCharacters, setCharacters as persistCharacters } from '../utils/storage';
 
 export default function CharacterManager() {
   const [characters, setCharacters] = useState<Character[]>([]);
@@ -11,16 +12,26 @@ export default function CharacterManager() {
   const [brokenImages, setBrokenImages] = useState<Set<string>>(new Set());
 
   useEffect(() => {
-    const saved = localStorage.getItem('fictify-characters');
-    if (saved) {
-      try {
-        setCharacters(JSON.parse(saved));
-      } catch (e) {}
-    }
+    (async () => {
+      const saved = await getCharacters();
+      if (saved.length > 0) {
+        setCharacters(saved);
+      } else {
+        const ls = localStorage.getItem('fictify-characters');
+        if (ls) {
+          try {
+            const parsed = JSON.parse(ls);
+            setCharacters(parsed);
+            await persistCharacters(parsed);
+          } catch (e) {}
+        }
+      }
+    })();
   }, []);
 
-  const saveToLocal = (data: Character[]) => {
+  const saveCharacters = async (data: Character[]) => {
     setCharacters(data);
+    await persistCharacters(data);
     localStorage.setItem('fictify-characters', JSON.stringify(data));
   };
 
@@ -30,7 +41,7 @@ export default function CharacterManager() {
       id: Date.now().toString(),
       ...newChar
     };
-    saveToLocal([...characters, char]);
+    saveCharacters([...characters, char]);
     setNewChar({ name: '', role: '', background: '', imageUrl: '' });
     setIsAdding(false);
   };
@@ -43,7 +54,7 @@ export default function CharacterManager() {
 
   const handleSaveEdit = () => {
     if (!newChar.name || !editingId) return;
-    saveToLocal(characters.map(c => c.id === editingId ? { ...c, ...newChar } : c));
+    saveCharacters(characters.map(c => c.id === editingId ? { ...c, ...newChar } : c));
     setNewChar({ name: '', role: '', background: '', imageUrl: '' });
     setEditingId(null);
   };
@@ -56,7 +67,7 @@ export default function CharacterManager() {
 
   const handleDelete = (id: string) => {
     if (!confirm('Hapus karakter ini?')) return;
-    saveToLocal(characters.filter(c => c.id !== id));
+    saveCharacters(characters.filter(c => c.id !== id));
   };
 
   return (

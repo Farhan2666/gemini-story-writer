@@ -24,10 +24,12 @@ export default function AIPanel({
 }: AIPanelProps) {
 
   const typingTimeoutRef = useRef<any>(null);
+  const isMounted = useRef(true);
 
   // Bersihkan timeout saat komponen dilepas untuk menghindari kebocoran memori
   useEffect(() => {
     return () => {
+      isMounted.current = false;
       if (typingTimeoutRef.current) {
         clearTimeout(typingTimeoutRef.current);
       }
@@ -143,6 +145,9 @@ Gunakan potongan teks bab sebelumnya dan teks aktif saat ini sebagai fondasi kon
 - Akhir Bab Sebelumnya: ${previousChapterText || 'Tidak ada bab sebelumnya.'}
 - Teks Aktif Saat Ini (Gunakan teks ini sebagai pijakan melompat): ${currentText}
 
+[LANGUAGE RULE]
+You MUST write your response in the EXACT SAME LANGUAGE as the provided story context and editor content. Mirror the language of the text you are continuing.
+
 [TUGAS ANDA]
 Lanjutkan cerita di atas sebanyak 2-3 paragraf berikutnya. Langsung mulai dari kelanjutan kalimat/paragraf terakhir dari "Teks Aktif Saat Ini" tanpa menulis ulang teks yang sudah ada, tanpa salam pembuka, dan tanpa tanda kutip pembungkus cerita. Tulis kelanjutan cerita secara organik dan mengalir.`;
 
@@ -156,6 +161,7 @@ Lanjutkan cerita di atas sebanyak 2-3 paragraf berikutnya. Langsung mulai dari k
         editor.commands.insertContent('\n\n');
 
         const typeNextChar = () => {
+          if (!isMounted.current) return;
           if (index < aiResult.length) {
             editor.commands.insertContent(aiResult[index]);
             index++;
@@ -175,7 +181,8 @@ ATURAN PERBAIKAN:
 2. Hapus semua transisi klise khas AI dan ubah menjadi alur adegan yang mengalir alami.
 3. Buat dialog terasa lebih hidup, tidak kaku, dan realistis seperti cara orang Indonesia berbicara sehari-hari.
 4. Pertahankan plot dan inti cerita aslinya, namun poles diksi agar lebih kaya, tidak repetitif, dan memiliki jiwa.
-5. Hapus semua paragraf kesimpulan moralistik atau kalimat filosofis klise di akhir cerita jika ada.`;
+5. Hapus semua paragraf kesimpulan moralistik atau kalimat filosofis klise di akhir cerita jika ada.
+6. LANGUAGE RULE: You MUST write your response in the EXACT SAME LANGUAGE as the provided text.`;
 
         const aiResult = await generateAIContent(
           [{ role: 'user', text: `Teks yang akan diperbaiki:\n\n${currentText}` }],
@@ -187,6 +194,7 @@ ATURAN PERBAIKAN:
         editor.commands.setContent('');
 
         const typeNextChar = () => {
+          if (!isMounted.current) return;
           if (index < aiResult.length) {
             editor.commands.insertContent(aiResult[index]);
             index++;
@@ -203,7 +211,8 @@ ATURAN PERBAIKAN:
         const systemPrompt = `Anda adalah seorang kreator cerita yang jenius dan out-of-the-box. Berdasarkan konteks dunia, karakter, dan cerita yang ada, berikan 3 ide konflik atau plot twist orisinal yang mengejutkan dan tidak klise.
 
 ${worldContext ? `${worldContext}\n` : ''}${characterContext}
-${novelMetaContext ? `\n[PLOT UTAMA NOVEL - Pastikan ide sesuai arah cerita]:\n${novelMetaContext}` : ''}`;
+${novelMetaContext ? `\n[PLOT UTAMA NOVEL - Pastikan ide sesuai arah cerita]:\n${novelMetaContext}` : ''}
+LANGUAGE RULE: Provide your ideas in the EXACT SAME LANGUAGE as the provided story context.`;
 
         const aiResult = await generateAIContent(
           [{ role: 'user', text: `Berdasarkan cerita berikut, berikan 3 ide konflik atau plot twist yang bisa terjadi selanjutnya:\n\n${currentText}` }],

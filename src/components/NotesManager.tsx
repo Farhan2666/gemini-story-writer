@@ -1,19 +1,30 @@
 import React, { useState, useEffect } from 'react';
 import { PenTool } from 'lucide-react';
+import { getNotes, setNotes as persistNotes } from '../utils/storage';
 
 export default function NotesManager() {
   const [note, setNote] = useState('');
 
   useEffect(() => {
-    const saved = localStorage.getItem('fictify-notes');
-    if (saved) {
-      setNote(saved);
-    }
+    (async () => {
+      const saved = await getNotes();
+      if (saved) {
+        setNote(saved);
+      } else {
+        const ls = localStorage.getItem('fictify-notes');
+        if (ls) {
+          setNote(ls);
+          await persistNotes(ls);
+        }
+      }
+    })();
   }, []);
 
-  const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setNote(e.target.value);
-    localStorage.setItem('fictify-notes', e.target.value);
+  const handleChange = async (e: React.ChangeEvent<HTMLTextAreaElement>) => {
+    const val = e.target.value;
+    setNote(val);
+    await persistNotes(val);
+    localStorage.setItem('fictify-notes', val);
   };
 
   return (

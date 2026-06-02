@@ -110,7 +110,8 @@ export async function generatePlotOutline(premise: string, targetBabCount: numbe
 STRICT RULES:
 1. Map out the story beats logically across the total requested chapters (e.g., Setup, Inciting Incident, Midpoint, Climax, Resolution).
 2. Strictly alternate the 'chapter_type' between 'Action/Scene' (must end in a disaster or complication) and 'Reaction/Sequel' (must end in a new decision or goal).
-3. Generate exactly ${targetBabCount} chapters.`;
+3. Generate exactly ${targetBabCount} chapters.
+4. CRITICAL RULE: You MUST detect the language of the user's provided PREMISE and write all creative content (titles, story beats, goals, and endings) in that EXACT SAME LANGUAGE. However, you MUST keep the JSON keys strictly in English (title, chapter_type, story_beat, goal, ending).`;
 
   const contextBlock = [
     characterContext ? `CHARACTERS:\n${characterContext}` : '',
@@ -221,6 +222,9 @@ STRICT RULES:
 4. Continuity (Chekhov's Gun): Strictly adhere to the 'Character Status'. Do not invent new inventory items, change locations randomly, or heal injuries unless explicitly written in the scene.
 Write ONLY the story content.
 
+[LANGUAGE RULE]
+You MUST write the chapter narrative and dialogue in the EXACT SAME LANGUAGE as the provided 'previous chapter content' and 'chapter metadata'. Mirror the language context naturally.
+
 [GAYA BAHASA]
 ${WRITING_STYLE_PROMPTS[writingStyle]}`;
 
@@ -240,10 +244,11 @@ ${WRITING_STYLE_PROMPTS[writingStyle]}`;
 // ─── Chapter summarization ──────────────────────────────────────────────────
 
 export async function summarizeChapterContent(chapterContent: string): Promise<string> {
-  const systemPrompt = `Buatlah ringkasan 1 paragraf (2-3 kalimat) dari bab novel berikut. Ringkasan harus mencakup kejadian penting, konflik, dan perkembangan karakter. Gunakan bahasa Indonesia yang padat dan informatif.`;
+  const systemPrompt = `You are a professional novel summarizer. Write a 1-paragraph summary (2-3 sentences) of the following novel chapter. The summary must cover key events, conflicts, and character development.
+LANGUAGE RULE: Write the summary in the EXACT SAME LANGUAGE as the provided chapter text.`;
 
   const reply = await generateAIContent(
-    [{ role: 'user', text: `Ringkas bab berikut dalam 1 paragraf:\n\n${chapterContent}` }],
+    [{ role: 'user', text: `Summarize this chapter in 1 paragraph:\n\n${chapterContent}` }],
     0.3,
     systemPrompt
   );
@@ -273,7 +278,8 @@ export async function extractLoreAndUpdateState(
 STRICT RULES:
 1. recent_events_summary: Summarize the new chapter in under 300 words.
 2. character_status: Update locations, add new injuries, and add/remove inventory items based ONLY on what happened in the chapter.
-3. unresolved_mysteries: Append new mysteries or remove resolved ones.`;
+3. unresolved_mysteries: Append new mysteries or remove resolved ones.
+4. LANGUAGE RULE: Update the JSON string values (unresolved_mysteries, character_status descriptions, recent_events_summary) in the EXACT SAME LANGUAGE as the provided chapter text. Keep the JSON keys in English.`;
 
   const reply = await generateAIContent(
     [{ role: 'user', text: `Previous NovelLoreState:\n${prevStateJson}\n\nNew chapter text:\n${plainText}` }],
