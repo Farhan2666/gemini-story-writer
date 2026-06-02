@@ -1,5 +1,17 @@
 import { generateAIContent, sanitizeJSONResponse } from './ai';
 
+// ─── Writing Style ───────────────────────────────────────────────────────────
+
+export type WritingStyle = 'lugas' | 'puitis' | 'kasual' | 'epik' | 'gelap';
+
+export const WRITING_STYLE_PROMPTS: Record<WritingStyle, string> = {
+  lugas: "Gunakan gaya bahasa LUGAS dan CEPAT. Kalimat pendek, to-the-point, fokus pada aksi fisik dan dialog tajam. Hindari metafora berbunga-bunga atau deskripsi puitis.",
+  puitis: "Gunakan gaya bahasa PUITIS dan SASTRA. Gunakan metafora segar, majas yang indah, dan deskripsi sensorik yang kaya. Fokus pada emosi internal.",
+  kasual: "Gunakan gaya bahasa KASUAL dan SANTAI. Gunakan bahasa sehari-hari yang luwes, selipkan humor atau sinisme ringan. Terasa seperti tokoh utama sedang bercerita langsung.",
+  epik: "Gunakan gaya bahasa EPIK dan MEGAH. Gunakan diksi yang formal, berwibawa, dan deskripsi skala dunia yang masif. Cocok untuk high fantasy.",
+  gelap: "Gunakan gaya bahasa GELAP dan MENCEKAM. Bangun atmosfer yang suram dan tegang. Gunakan diksi yang intens secara psikologis.",
+};
+
 // ─── Data Structures ─────────────────────────────────────────────────────────
 
 export interface ChapterMeta {
@@ -172,6 +184,7 @@ export async function generateChapter(
   chapterMeta: ChapterMeta,
   novelLoreState: NovelLoreState,
   previousChapterContent?: string,
+  writingStyle: WritingStyle = 'puitis',
 ): Promise<string> {
   let previousChapterText = '';
   if (previousChapterContent) {
@@ -206,7 +219,10 @@ STRICT RULES:
 2. Causality: Events MUST follow a 'Therefore' or 'But' logic derived directly from the 'Recent Events'. NEVER use episodic 'And then' transitions.
 3. Show, Don't Tell: Prohibit emotional labels (e.g., angry, sad). Dramatize through physical reactions and micro-expressions. Include at least three sensory details (sight, sound, smell/touch) per scene.
 4. Continuity (Chekhov's Gun): Strictly adhere to the 'Character Status'. Do not invent new inventory items, change locations randomly, or heal injuries unless explicitly written in the scene.
-Write ONLY the story content.`;
+Write ONLY the story content.
+
+[GAYA BAHASA]
+${WRITING_STYLE_PROMPTS[writingStyle]}`;
 
   const userMsg = previousChapterText
     ? `Teks bab sebelumnya (untuk kontinuitas gaya dan alur):\n${previousChapterText}\n\nTulis bab selanjutnya berdasarkan metadata dan lore di atas.`

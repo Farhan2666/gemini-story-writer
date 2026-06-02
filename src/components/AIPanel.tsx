@@ -1,7 +1,8 @@
 import { Wand2, Play } from 'lucide-react';
 import { Editor } from '@tiptap/react';
 import { generateAIContent } from '../utils/ai';
-import { buildCharacterContext, buildWorldContext } from '../utils/novelGenerator';
+import { buildCharacterContext, buildWorldContext, WRITING_STYLE_PROMPTS } from '../utils/novelGenerator';
+import type { WritingStyle } from '../utils/novelGenerator';
 import { useRef, useEffect } from 'react';
 
 interface AIPanelProps {
@@ -10,6 +11,7 @@ interface AIPanelProps {
   setIsGenerating: (val: boolean) => void;
   previousChapterTitle?: string;
   previousChapterContent?: string;
+  writingStyle: WritingStyle;
 }
 
 export default function AIPanel({ 
@@ -17,7 +19,8 @@ export default function AIPanel({
   isGenerating, 
   setIsGenerating,
   previousChapterTitle,
-  previousChapterContent
+  previousChapterContent,
+  writingStyle
 }: AIPanelProps) {
 
   const typingTimeoutRef = useRef<any>(null);
@@ -113,12 +116,17 @@ export default function AIPanel({
       if (promptType === 'continue') {
         const novelMetaContext = buildNovelMetaContext();
 
+        const styleInstruction = WRITING_STYLE_PROMPTS[writingStyle];
+        const styleRule = writingStyle === 'puitis'
+          ? '3. BEBAS KLISE & METAFORA SEGAR: Hindari frasa transisi atau kiasan klise (contoh: "Waktu berlalu begitu cepat", "Matahari terbit memberikan secercah harapan"). Gunakan deskripsi latar suasana dan analogi yang unik serta segar.'
+          : `3. GAYA BAHASA: ${styleInstruction}`;
+
         const masterSystemPrompt = `Anda adalah seorang AI Asisten Penulis Novel Profesional dan Co-Writer handal. Tugas Anda adalah membantu menulis, melanjutkan, dan memoles cerita secara organik dengan standar sastra yang tinggi.
 
 [PRINSIP UTAMA PENULISAN]
 1. GAYA "SHOW, DON'T TELL": Jangan sekadar menyebutkan emosi karakter secara literal (misal: "Dia sedang sedih"). Tunjukkan emosi tersebut melalui bahasa tubuh, ekspresi wajah, tindakan fisik, perubahan nada suara, atau reaksi fisiologis secara mendalam dan deskriptif.
 2. DIALOG ORGANIK: Tulis dialog yang terdengar natural bagi manusia. Hindari dialog yang terlalu kaku, ekspositori (menjelaskan plot lewat obrolan secara dipaksakan), atau terdengar formal seperti teks akademis.
-3. BEBAS KLISE & METAFORA SEGAR: Hindari frasa transisi atau kiasan klise (contoh: "Waktu berlalu begitu cepat", "Matahari terbit memberikan secercah harapan"). Gunakan deskripsi latar suasana dan analogi yang unik serta segar.
+${styleRule}
 4. PROGRESI PROSA: Tulis cerita dengan alur yang mengalir lancar. Jangan terburu-buru menyelesaikan adegan atau konflik dalam satu-dua paragraf. Berikan ruang bagi ketegangan dan atmosfer cerita untuk berkembang.
 5. TANPA RINGKASAN: Jangan pernah memberikan kesimpulan, moral cerita, atau ringkasan plot di akhir teks buatan Anda. Berhentilah menulis tepat pada kalimat cerita terakhir secara natural.
 

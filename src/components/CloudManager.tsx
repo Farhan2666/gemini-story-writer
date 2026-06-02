@@ -1,21 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Cloud, LogIn, LogOut, RefreshCw, History, UserPlus, Shield, Database } from 'lucide-react';
 
-export interface UserProfile {
-  penName: string;
-  email: string;
-  avatar: string;
-  joinedDate: string;
-}
-
-export interface CloudRevision {
-  id: string;
-  timestamp: string;
-  wordCount: number;
-  chapterCount: number;
-  note: string;
-  data: string; // stringified project data
-}
+import type { UserProfile, CloudRevision } from '../types';
 
 interface CloudManagerProps {
   user: UserProfile | null;

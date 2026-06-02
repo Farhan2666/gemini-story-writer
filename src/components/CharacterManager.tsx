@@ -1,13 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Plus, User, Trash2, Edit3, X, Check } from 'lucide-react';
 
-export interface Character {
-  id: string;
-  name: string;
-  role: string;
-  background: string;
-  imageUrl?: string;
-}
+import type { Character } from '../types';
 
 export default function CharacterManager() {
   const [characters, setCharacters] = useState<Character[]>([]);

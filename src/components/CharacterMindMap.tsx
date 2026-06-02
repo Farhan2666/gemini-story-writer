@@ -1,14 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Network, Plus, Trash2, RefreshCw, HelpCircle, Users } from 'lucide-react';
-import type { Character } from './CharacterManager';
 
-export interface Relationship {
-  id: string;
-  fromId: string;
-  toId: string;
-  type: string; // "Rival" | "Kekasih" | "Teman" | "Musuh" | "Keluarga" | dll
-  color: string;
-}
+import type { Character, Relationship } from '../types';
 
 const RELATION_TYPES = [
   { label: '🔥 Rival/Pesaing', value: 'Rival', color: '#f59e0b' },

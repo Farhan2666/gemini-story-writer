@@ -1,15 +1,25 @@
 import { useState } from 'react';
 import { Sparkles, Loader2 } from 'lucide-react';
-import { generatePlotOutline } from '../utils/novelGenerator';
-import type { PlotBab } from '../utils/novelGenerator';
+import { generatePlotOutline, WRITING_STYLE_PROMPTS } from '../utils/novelGenerator';
+import type { PlotBab, WritingStyle } from '../utils/novelGenerator';
 
 interface OutlinerProps {
   onPlotGenerated: (premise: string, plotInduk: PlotBab[]) => void;
+  writingStyle: WritingStyle;
+  onWritingStyleChange: (style: WritingStyle) => void;
 }
 
 const BAB_COUNT_OPTIONS = [5, 10, 15, 20, 25, 30, 40, 50];
 
-export default function Outliner({ onPlotGenerated }: OutlinerProps) {
+const WRITING_STYLE_OPTIONS: { value: WritingStyle; label: string }[] = [
+  { value: 'lugas', label: 'Lugas' },
+  { value: 'puitis', label: 'Puitis' },
+  { value: 'kasual', label: 'Kasual' },
+  { value: 'epik', label: 'Epik' },
+  { value: 'gelap', label: 'Gelap' },
+];
+
+export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyleChange }: OutlinerProps) {
   const [premise, setPremise] = useState('');
   const [babCount, setBabCount] = useState(10);
   const [isLoading, setIsLoading] = useState(false);
@@ -78,6 +88,21 @@ export default function Outliner({ onPlotGenerated }: OutlinerProps) {
                     </button>
                   ))}
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-gray-300 mb-2">Gaya Bahasa</label>
+                <select
+                  value={writingStyle}
+                  onChange={e => onWritingStyleChange(e.target.value as WritingStyle)}
+                  disabled={isLoading}
+                  className="w-full bg-gray-900/80 border border-purple-500/30 rounded-xl px-4 py-3 text-gray-100 focus:outline-none focus:border-purple-500 disabled:opacity-50"
+                >
+                  {WRITING_STYLE_OPTIONS.map(opt => (
+                    <option key={opt.value} value={opt.value}>{opt.label}</option>
+                  ))}
+                </select>
+                <p className="text-xs text-gray-500 mt-1.5 italic">{WRITING_STYLE_PROMPTS[writingStyle]}</p>
               </div>
 
               <button 
