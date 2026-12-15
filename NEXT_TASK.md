@@ -1,3 +1,3 @@
 # Next tasks
-- Verify Auto Novel materialization and author-first approval via build/browser CI; merge only after green checks and verify Vercel production.
-- Restore opt-in multi-chapter prose queue; live-provider literary benchmark remains pending.
+- Verify token-budget hotfix CI and preview; release after green checks. Confirm live OpenRouter with user-selected model/key (no shared key).
+- Preserve existing UX and functionality; prioritize targeted bug fixes over further architectural upgrades.

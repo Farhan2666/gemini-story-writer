@@ -52,6 +52,18 @@ try{
     else{text='OK';}
     try{await route.fulfill({status:200,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({candidates:[{finishReason,content:{parts:[{text}]}}]})});}catch{/* request can be canceled */}
   });
+  const routerBudgets=[];
+  await page.route('https://openrouter.ai/api/v1/chat/completions',async route=>{
+    const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST, OPTIONS','content-type':'application/json'};
+    if(route.request().method()==='OPTIONS'){await route.fulfill({status:204,headers:cors,body:''});return;}
+    const body=route.request().postDataJSON();
+    routerBudgets.push(body.max_tokens);
+    if(routerBudgets.length===1){
+      await route.fulfill({status:402,headers:cors,body:JSON.stringify({error:{message:'This request requires more credits, or fewer max_tokens. You requested up to '+body.max_tokens+' tokens, but can only afford 1600.'}})});return;
+    }
+    const text=JSON.stringify(Array.from({length:5},(_,i)=>({...plot[i%3],title:'Judul Uji '+(i+1)})));
+    await route.fulfill({status:200,headers:cors,body:JSON.stringify({choices:[{finish_reason:'stop',message:{content:text}}]})});
+  });
   const editor=page.locator('.ProseMirror');
   const db=async key=>page.evaluate(async k=>await new Promise((resolve,reject)=>{const req=indexedDB.open('keyval-store');req.onerror=()=>reject(req.error);req.onsuccess=()=>{const d=req.result;const tx=d.transaction('keyval');const r=tx.objectStore('keyval').get(k);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close()}}),key);
   const waitUntil=async (fn,message)=>{for(let i=0;i<120;i++){if(await fn())return;await sleep(250)}throw new Error(message)};
@@ -100,8 +112,11 @@ try{
   await page.getByRole('button',{name:'Buat kerangka & bab',exact:true}).waitFor();
   await page.getByPlaceholder(/Seorang koki jenius/).fill('Misteri sebuah stasiun tua');
   await page.getByRole('button',{name:'5 Bab',exact:true}).click();
+  await page.evaluate(()=>{localStorage.setItem('fictify-api-provider','openrouter');localStorage.setItem('fictify-api-model','mock-router');});
   await page.getByRole('button',{name:'Buat kerangka & bab',exact:true}).click();
   await waitUntil(async()=>{const ns=await db('fictify-nodes');return ns?.filter(n=>n.outlineIndex>=0).length===5;},'outline titles not materialized');
+  assert.deepEqual(routerBudgets,[1950,1440]);
+  await page.evaluate(()=>{localStorage.setItem('fictify-api-provider','gemini');localStorage.setItem('fictify-api-model','gemini-2.5-flash');});
   const materialized=(await db('fictify-nodes')).filter(n=>n.outlineIndex>=0);
   assert.equal(new Set(materialized.map(n=>n.id)).size,5);
   assert.deepEqual(materialized.map(n=>n.title),Array.from({length:5},(_,i)=>'Bab '+(i+1)+': Judul Uji '+(i+1)));

@@ -83,7 +83,7 @@ export async function generatePlotOutline(premise: string, targetBabCount: numbe
 STRICT RULES:
 1. Map out the story beats logically across the total requested chapters (e.g., Setup, Inciting Incident, Midpoint, Climax, Resolution).
 2. Choose the chapter type according to narrative needs. Vary pacing organically; do not force alternating chapter types or artificial cliffhangers.
-3. Generate exactly ${targetBabCount} chapters. Use an arc label for each chapter. Every chapter needs a specific goal and consequence; do not use generic placeholders.
+3. Generate exactly ${targetBabCount} chapters. Keep the JSON compact: title 2–8 words, arc 1–4 words, and story_beat, goal and ending each one short sentence (at most 18 words). Every chapter needs a concrete goal and consequence, not generic placeholders. Do not write chapter prose.
 4. CRITICAL RULE: Follow explicit language in the author's writing brief; otherwise detect the language of the user's provided PREMISE and write all creative content (titles, story beats, goals, and endings) in that EXACT SAME LANGUAGE. However, you MUST keep the JSON keys strictly in English (title, chapter_type, story_beat, goal, ending, arc).`;
 
   const contextBlock = [
@@ -96,7 +96,8 @@ STRICT RULES:
     [{ role: 'user', text: contextBlock }],
     0.3,
     systemPrompt,
-    true
+    true,
+    {maxOutputTokens:Math.min(14000,Math.max(1800,700+targetBabCount*250))}
   );
 
   const cleanedReply = sanitizeJSONResponse(reply);

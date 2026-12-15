@@ -27,3 +27,6 @@ Base main 4815696c5d367f39bee2b304fc4a395d6e6c87b6. User requests automatic chap
 
 ## Auto Novel chapter materialization hotfix
 Every generated outline title becomes a real chapter node in IndexedDB immediately by default, with optional outline preview. Old outlines repaired on load; outline updates reuse existing IDs and preserve prose, surplus chapters detached rather than deleted. Selected empty chapter can be generated without duplicate node; progress counts written chapters rather than placeholders. Added mock-provider regression for five generated titles and preservation of prior prose. Build/browser checks pending; production not verified.
+
+## Token-budget hotfix
+Previous release f6e0059 passed CI 49567190271 and Vercel production READY. Screenshot shows OpenRouter 402 (default 16384 tokens, affordable 14365) for five chapters. Explicit compact outline budget 1950 tokens for five chapters, default compatible provider budget 4096, single retry only for explicit affordable-token 402 with 10% safety margin. Existing editor, manuscript and outline materialization unchanged. Mock OpenRouter regression added; actual provider credit and deployment not yet verified.

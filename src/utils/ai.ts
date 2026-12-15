@@ -266,22 +266,34 @@ export async function generateAIContent(
         model: model,
         messages: payloadMessages,
         temperature,
-        ...(options.maxOutputTokens?{max_tokens:options.maxOutputTokens}:{})
+        max_tokens: options.maxOutputTokens ?? 4096
       };
 
       if (jsonMode && (provider === 'openai' || provider === 'deepseek' || provider === 'groq')) {
         requestBody.response_format = { type: 'json_object' };
       }
 
-      const response = await fetchAI(endpoint, {
-        method: 'POST',
-        headers: headers,
-        body: JSON.stringify(requestBody)
+      const send=()=>fetchAI(endpoint,{
+        method:'POST',headers,body:JSON.stringify(requestBody)
       },options.signal);
-
-      if (!response.ok) {
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.error?.message || `HTTP error ${response.status}`);
+      let response=await send();
+      if(provider==='openrouter'&&response.status===402){
+        const info=await response.clone().json().catch(()=>({}));
+        const message=String(info.error?.message||'');
+        // Only retry an explicit affordable-token error, not a depleted balance or unrelated payment error.
+        const match=/can only afford\s+([\d,]+)\s*(?:tokens?)?/i.exec(message);
+        const affordable=match?Number(match[1].replace(/,/g,'')):0;
+        const smaller=Math.min(Number(requestBody.max_tokens)-1,Math.floor(affordable*0.90));
+        if(Number.isFinite(smaller)&&smaller>=256&&smaller<requestBody.max_tokens){
+          options.signal?.throwIfAborted();
+          requestBody.max_tokens=smaller;
+          response=await send();
+        }
+      }
+      if(!response.ok){
+        const errData=await response.json().catch(()=>({}));
+        if(response.status===402&&provider==='openrouter')throw new Error('Kredit OpenRouter tidak cukup untuk permintaan ini. Kurangi jumlah bab atau panjang tulisan, atau pilih model lain. Naskah tidak diubah.');
+        throw new Error(errData.error?.message||'HTTP error '+response.status);
       }
 
       const data = await response.json();
