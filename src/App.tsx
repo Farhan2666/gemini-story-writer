@@ -14,6 +14,7 @@ import {
 import AIPanel from './components/AIPanel';
 import EditorToolbar from './components/EditorToolbar';
 import NarrativePanel from './components/NarrativePanel';
+import ContinuationPanel from './components/ContinuationPanel';
 import { chapterProse } from './utils/canonicalMemory';
 import type {NarrativeMode} from './types';
 import ManuscriptSearch,{replaceTextInHTML} from './components/ManuscriptSearch';
@@ -49,6 +50,9 @@ export default function App() {
   const [projectTitle,setProjectTitle]=useState('Novel Saya');
   const [characterCount,setCharacterCount]=useState(0);
   const [search,setSearch]=useState('');
+  const [continuationBusy,setContinuationBusy]=useState(false);
+  const activeView=useRef({tab:ui.activeTab,chapterId:nodesHook.activeChapterId});
+  activeView.current={tab:ui.activeTab,chapterId:nodesHook.activeChapterId};
   const [narrativeMode,setNarrativeMode]=useState<NarrativeMode>(()=>{const v=localStorage.getItem('fictify-narrative-mode');return v==='fast'||v==='professional'?v:'balanced';});
   useEffect(()=>{try{localStorage.setItem('fictify-narrative-mode',narrativeMode);}catch{/* optional setting */}},[narrativeMode]);
   const [online,setOnline]=useState(navigator.onLine);
@@ -314,7 +318,7 @@ export default function App() {
             <ManuscriptSearch nodes={nodesHook.nodes} disabled={novelMetaHook.isGenerating} onOpen={id=>{if(!novelMetaHook.isGenerating)nodesHook.setActiveChapterId(id)}} onReplace={replaceAll}/>
            <EditorContent editor={editor} className="fictify-manuscript min-h-[60vh]" />
            
-           {novelMetaHook.isGenerating && !novelMetaHook.stage && (
+           {novelMetaHook.isGenerating && !novelMetaHook.stage && !continuationBusy && (
                <div className="absolute inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center z-10">
                  <div className="flex items-center gap-3 bg-gray-800 px-6 py-4 rounded-xl shadow-2xl border border-purple-500/30">
                    <Loader2 className="w-6 h-6 text-purple-500 animate-spin" />
@@ -470,7 +474,7 @@ export default function App() {
                   onClick={() => { ui.setActiveTab('outliner'); ui.closeSidebar(); }}
                   className={`w-full flex items-center gap-3 px-3 py-2 rounded-lg text-xs text-left font-medium transition-colors ${ui.activeTab === 'outliner' ? 'bg-indigo-950/30 text-indigo-400 border border-indigo-500/20' : 'bg-purple-950/15 hover:bg-purple-950/30 text-purple-400 border border-purple-500/10'}`}
                 >
-                  <Wand2 className="w-3.5 h-3.5" /> AI Outliner
+                  <Wand2 className="w-3.5 h-3.5" /> Auto Novel · Kerangka AI
                 </button>
               </nav>
 
@@ -583,7 +587,7 @@ export default function App() {
                  ui.activeTab === 'character' ? 'Daftar Tokoh Cerita' : 
                  ui.activeTab === 'chat' ? 'Diskusi Penulisan AI' :
                  ui.activeTab === 'notes' ? 'Ide & Corat-coret' :
-                 ui.activeTab === 'outliner' ? 'Pembuat Kerangka Cerita AI' :
+                 ui.activeTab === 'outliner' ? 'Auto Novel' :
                  ui.activeTab === 'cover' ? 'Pembuat Sampul Buku AI' :
                  ui.activeTab === 'mindmap' ? 'Peta Hubungan Tokoh' :
                  ui.activeTab === 'bible' ? 'Story Bible' :
@@ -638,7 +642,7 @@ export default function App() {
                 <button 
                   onClick={() => { ui.setIsRightPanelOpen(!ui.isRightPanelOpen); ui.closeSidebar(); }}
                   className="lg:hidden flex items-center justify-center p-1.5 text-gray-400 hover:text-purple-400 hover:bg-gray-800 rounded-lg transition-colors"
-                  title="Toggle AI Panel"
+                  title="Buka Asisten AI" aria-label="Buka Asisten AI"
                 >
                   <MessageSquare className="w-4 h-4" />
                 </button>
@@ -737,6 +741,16 @@ export default function App() {
         <Suspense fallback={<div className="flex-1 flex items-center justify-center p-8 text-gray-500 animate-pulse">Memuat modul...</div>}>
           {renderContent()}
         </Suspense>
+        {ui.activeTab==='chapter'&&<ContinuationPanel key={nodesHook.activeChapterId}
+          editor={editor} chapterId={nodesHook.activeChapterId} ready={nodesHook.isLoaded&&!!nodesHook.activeChapterId}
+          busy={novelMetaHook.isGenerating} online={online} style={ui.writingStyle}
+          pendingDraft={!!novelMetaHook.novelMeta?.pendingDraft} hasOutline={!!novelMetaHook.novelMeta}
+          setBusy={value=>{setContinuationBusy(value);novelMetaHook.setIsGenerating(value);}}
+          isCurrent={()=>activeView.current.tab==='chapter'&&activeView.current.chapterId===nodesHook.activeChapterId&&loadedChapter.current===nodesHook.activeChapterId}
+          beforeApply={async()=>{await saveLocalRevision(await snapshot(),'Sebelum melanjutkan cerita');}}
+          openOutliner={()=>{if(!novelMetaHook.isGenerating){ui.setIsRightPanelOpen(false);ui.closeSidebar();ui.setActiveTab('outliner');}}}
+          onNotify={ui.showToast}
+        />}
       </div>
 
       {/* Right AI Panel (Only visible in Editor mode) */}

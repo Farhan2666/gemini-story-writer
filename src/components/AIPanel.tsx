@@ -231,7 +231,7 @@ LANGUAGE RULE: Provide your ideas in the EXACT SAME LANGUAGE as the provided sto
           disabled={isGenerating}
           className="w-full flex items-center justify-between bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white p-3 rounded-lg transition-all shadow-lg shadow-purple-900/20 active:scale-95 disabled:opacity-50"
         >
-          <span className="font-medium">Lanjutkan Cerita</span>
+          <span className="font-medium">Pratinjau Kelanjutan</span>
           <Play className="w-4 h-4" />
         </button>
 
@@ -253,7 +253,7 @@ LANGUAGE RULE: Provide your ideas in the EXACT SAME LANGUAGE as the provided sto
       </div>
 
       <div className="mt-8 p-4 bg-gray-900 rounded-lg border border-gray-800 text-sm text-gray-400 leading-relaxed">
-        <p>💡 <b>Kecerdasan Konteks:</b> Saat Anda menekan "Lanjutkan Cerita", AI akan diam-diam membaca profil karakter dan aturan dunia Anda terlebih dahulu!</p>
+        <p>💡 <b>Kecerdasan Konteks:</b> Gunakan tombol Lanjutkan Cerita di bagian bawah editor untuk menyambung langsung. Di sini kamu dapat melihat pratinjau sebelum menerapkan perubahan.</p>
       </div>
       <button disabled={isGenerating} onMouseDown={e=>e.preventDefault()} onClick={()=>void generateAI('selection')} className="mt-3 w-full rounded-lg bg-gray-800 border border-gray-700 px-3 py-3 text-sm hover:bg-gray-700 disabled:opacity-40">Revisi teks terpilih</button>
       {notice && <p role="alert" className="mt-3 text-xs text-amber-300">{notice}</p>}

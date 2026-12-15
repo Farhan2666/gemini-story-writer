@@ -61,10 +61,10 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
           <div className="relative z-10">
             <h2 className="text-2xl sm:text-3xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-indigo-400 mb-2 flex items-center gap-3">
               <Sparkles className="w-6 h-6 sm:w-8 sm:h-8 text-purple-400" />
-              AI Story Outliner
+              Auto Novel
             </h2>
             <p className="text-gray-400 mb-6 sm:mb-8 leading-relaxed text-sm sm:text-base">
-              Tuliskan 1 kalimat ide mentah Anda dan tentukan jumlah bab. Fictify akan membuat <span className="text-purple-300 font-semibold">Plot Induk</span> untuk seluruh bab, lalu menulisnya satu per satu saat Anda siap!
+              Masukkan ide singkat atau premis cerita dan tentukan jumlah bab. FICTIFY akan membuat <span className="text-purple-300 font-semibold">Plot Induk</span> untuk seluruh bab, lalu menulisnya satu per satu saat Anda siap!
             </p>
 
             <div className="space-y-4 sm:space-y-6">
@@ -134,9 +134,8 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
 
             <div className="mt-4 sm:mt-6 p-3 sm:p-4 bg-gray-900/50 rounded-xl border border-gray-800">
               <p className="text-xs text-gray-400 leading-relaxed">
-                <strong className="text-purple-400">Cara Kerja Baru:</strong> AI akan membuat kerangka (plot induk) untuk {babCount} bab terlebih dahulu. 
-                Setelah itu, Anda bisa membaca dan mengedit Bab 1, lalu klik <strong className="text-emerald-400">"Generate Bab Selanjutnya"</strong> 
-                untuk menulis bab berikutnya satu per satu. Setiap bab akan otomatis diringkas sebagai memori cerita!
+                <strong className="text-purple-400">Cara kerja:</strong> AI akan membuat kerangka (plot induk) untuk {babCount} bab terlebih dahulu. 
+                Gunakan kerangka ini, lalu pilih Buat draf bab dan Setujui &amp; simpan bab. Ulangi untuk bab berikutnya. Jika ingin memperpanjang bab yang sama, tekan Lanjutkan Cerita di bawah editor.
               </p>
             </div>
           </div>

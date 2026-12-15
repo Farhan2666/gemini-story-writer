@@ -1,4 +1,6 @@
 # Changelog
+## Direct continuation — candidate
+Visible editor action, direct append to active chapter, configurable additional length, optional direction/preview, cancel, duplicate detection, recovery snapshot, Auto Novel shortcut, mobile and persistence regressions. Retain all Narrative Engine V2 features.
 ## Batch 4 — release fix candidate
 TypeScript memory narrowing, canonical HTML fingerprints, mobile accessibility/navigation test consistency, and regression gating. Pending CI and Vercel verification.
 ## Batch 4 — candidate

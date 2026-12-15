@@ -22,6 +22,9 @@ try{
   page.on('dialog',d=>d.accept());
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
   const calls=[];let truncate=false,delayWriter=false,writerCount=0;
+  const seed='Di ujung lorong, Lila menemukan pintu dengan ukiran burung.';
+  const added=['Ia menggeser jemarinya di atas ukiran itu dan mendengar suara halus dari balik pintu. Seseorang sedang menunggu di dalam ruangan.', 'Dari celah pintu muncul cahaya biru. Lila menahan napas, lalu mengeluarkan kunci kecil yang diwariskan oleh neneknya sejak malam terakhir mereka bertemu.', 'Saat kunci berputar, Lila mendengar denting jam tua. Ia membuka pintu perlahan dan melihat sebuah tangga yang turun menuju ruang bawah tanah.'];
+  let continueCount=0,continueRepeat=false,continueDelay=false,continueOverride='',continueTruncate=false;
   await page.route('https://generativelanguage.googleapis.com/**',async route=>{
     const cors={'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'POST, OPTIONS'};
     if(route.request().method()==='OPTIONS'){await route.fulfill({status:204,headers:cors});return;}
@@ -30,7 +33,13 @@ try{
     const input=body.contents?.[0]?.parts?.[0]?.text||'';
     const stage=/\[FICTIFY:(\w+)\]/.exec(prompt)?.[1]||'unknown';calls.push({stage,input});
     let text='',finishReason='STOP';
-    if(stage==='WRITER'){
+    if(stage==='CONTINUE'){
+      if(continueDelay)await sleep(2500);
+      if(continueTruncate){text='Kelanjutan terpotong';finishReason='MAX_TOKENS';continueTruncate=false;}
+      else if(continueOverride){text=continueOverride;continueOverride='';}
+      else if(continueRepeat){text=added[0];continueRepeat=false;}
+      else{text=(continueCount===0?seed+'\n\n':'')+added[Math.min(continueCount++,added.length-1)];}
+    }else if(stage==='WRITER'){
       if(delayWriter){await sleep(3500);}
       if(truncate){finishReason='MAX_TOKENS';text='Bagian bab yang terpotong';truncate=false;}
       else{text=writerCount++===0?opening:continuation;}
@@ -45,7 +54,50 @@ try{
   const db=async key=>page.evaluate(async k=>await new Promise((resolve,reject)=>{const req=indexedDB.open('keyval-store');req.onerror=()=>reject(req.error);req.onsuccess=()=>{const d=req.result;const tx=d.transaction('keyval');const r=tx.objectStore('keyval').get(k);r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(r.error);tx.oncomplete=()=>d.close()}}),key);
   const waitUntil=async (fn,message)=>{for(let i=0;i<120;i++){if(await fn())return;await sleep(250)}throw new Error(message)};
   await page.goto(url);await editor.waitFor();
-  await page.getByRole('button',{name:'Perpustakaan novel',exact:true}).click();
+  await page.evaluate(()=>{sessionStorage.setItem('fictify-api-key','mock-fixture-key');localStorage.setItem('fictify-api-provider','gemini');localStorage.setItem('fictify-api-model','gemini-2.5-flash')});
+  const dock=page.getByRole('region',{name:'Lanjutkan naskah'});
+  await page.setViewportSize({width:390,height:844});
+  await editor.fill(seed);
+  await waitUntil(async()=>(await db('fictify-nodes'))?.[0]?.content.includes(seed),'seed not saved');
+  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
+  await waitUntil(async()=>(await db('fictify-nodes'))?.[0]?.content.includes(added[0]),'continuation not saved');
+  assert.equal((await editor.innerText()).split(seed).length,2);
+  assert.ok((await editor.innerText()).includes(added[0]));
+  assert.equal((await db('fictify-nodes')).length,1);
+  await dock.getByRole('combobox',{name:'Panjang kelanjutan'}).selectOption('600');
+  await dock.getByRole('button',{name:'Opsi kelanjutan'}).click();
+  await dock.getByRole('textbox',{name:'Arahan lanjutan'}).fill('Buat suasana lebih tegang');
+  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
+  await waitUntil(async()=>(await db('fictify-nodes'))?.[0]?.content.includes(added[1]),'second continuation not saved');
+  assert.ok(calls.filter(c=>c.stage==='CONTINUE').at(-1).input.includes(added[0]));
+  assert.ok(calls.filter(c=>c.stage==='CONTINUE').at(-1).input.includes('Buat suasana lebih tegang'));
+  assert.equal((await db('fictify-nodes')).length,1);
+  console.log('PASS: visible mobile direct continuation, repeat without outline, preserved source and author direction');
+  await dock.getByRole('checkbox',{name:'Tinjau hasil sebelum ditambahkan'}).check();
+  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
+  await dock.getByRole('button',{name:'Tambahkan ke bab'}).waitFor();
+  assert.ok(!(await editor.innerText()).includes(added[2]));
+  await dock.getByRole('button',{name:'Tambahkan ke bab'}).click();
+  await waitUntil(async()=>(await db('fictify-nodes'))?.[0]?.content.includes(added[2]),'preview append not saved');
+  await page.reload();await editor.waitFor();
+  assert.ok((await editor.innerText()).includes(seed));
+  assert.ok((await editor.innerText()).includes(added[2]));
+  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).waitFor();
+  continueRepeat=true;
+  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
+  await dock.getByText(/Kelanjutan kosong, terlalu pendek, atau hanya mengulang tulisan lama|AI mengulang bagian naskah lama/).waitFor();
+  assert.equal((await editor.innerText()).split(added[0]).length,2);
+  continueDelay=true;
+  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
+  await dock.getByRole('button',{name:'Hentikan kelanjutan'}).click();
+  await dock.getByText('Proses dihentikan. Naskah tidak diubah.',{exact:true}).waitFor();
+  continueDelay=false;
+  assert.equal((await db('fictify-nodes')).length,1);
+  console.log('PASS: optional preview, reload, echo rejection and cancel without changing manuscript');
+  await dock.getByRole('button',{name:'Auto Novel',exact:true}).click();
+  await page.getByRole('button',{name:'Buat pratinjau kerangka',exact:true}).waitFor();
+  await page.setViewportSize({width:1440,height:900});
+  await page.getByTestId('studio-sidebar').getByRole('button',{name:'Perpustakaan novel',exact:true}).click();
   await page.getByRole('heading',{name:'Perpustakaan novel',exact:true}).waitFor();
   await page.locator('input[type=file][accept=".fictify,.json"]').last().setInputFiles({name:'fixture.fictify',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(snapshot))});
   await waitUntil(async()=>{try{return (await db('fictify-novel-meta'))?.outlineId==='test-outline'}catch{return false}},'import did not commit');
@@ -104,6 +156,19 @@ try{
   assert.equal((await db('fictify-nodes')).length,1);
   assert.ok(!(await db('fictify-novel-meta')).pendingDraft);
   assert.ok((await db('fictify-novel-meta')).memoryRecords?.opening);
-  assert.deepEqual(errors,[]);
   console.log('PASS: memory replay after edit and safe cancellation');
+  const beforeExtend=(await db('fictify-nodes'))[0].content;
+  continueTruncate=true;
+  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
+  await dock.getByText(/Jawaban AI terpotong oleh batas token/).waitFor();
+  assert.equal((await db('fictify-nodes'))[0].content,beforeExtend);
+  const extra='Penjaga mengangkat lentera lebih tinggi. Raka berhenti di dekat tangga batu ketika mendengar derit pintu dari sisi lain stasiun.';
+  continueOverride=extra;
+  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
+  await waitUntil(async()=>(await db('fictify-nodes'))[0].content.includes(extra),'outlined chapter extension not saved');
+  assert.equal((await db('fictify-nodes')).length,1);
+  await waitUntil(async()=>!(await db('fictify-novel-meta')).memoryRecords?.opening,'memory not invalidated');
+  assert.ok((await editor.innerText()).includes('Naskah diubah setelah draf dibuat.'));
+  assert.deepEqual(errors,[]);
+  console.log('PASS: extend an outlined chapter, reject truncation, invalidate only its memory');
 }finally{await browser?.close();server.kill();}
