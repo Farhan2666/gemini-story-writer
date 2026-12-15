@@ -9,12 +9,20 @@ export interface AISettings {
   model: string;
 }
 
-const FALLBACK_GEMINI_KEY = import.meta.env.VITE_GEMINI_API_KEY || '';
+// BYOK: never embed a shared secret in the public Vite bundle.
+const FALLBACK_GEMINI_KEY = '';
+async function fetchAI(url: string, init: RequestInit) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 120000);
+  try { return await fetch(url, {...init,signal:controller.signal}); }
+  catch (error) { if (controller.signal.aborted) throw new Error('Permintaan AI terlalu lama. Coba kembali.'); throw error; }
+  finally { clearTimeout(timer); }
+}
 
 // Mengambil pengaturan aktif dari localStorage dengan fallback ke .env.local
 export function getAISettings(): AISettings {
   const provider = (localStorage.getItem('fictify-api-provider') as 'gemini' | 'openai' | 'deepseek' | 'groq' | 'openrouter') || 'gemini';
-  const apiKey = localStorage.getItem('fictify-api-key') || FALLBACK_GEMINI_KEY;
+  const apiKey = sessionStorage.getItem('fictify-api-key') || localStorage.getItem('fictify-api-key') || FALLBACK_GEMINI_KEY;
   
   let defaultModel = 'gemini-2.5-flash';
   if (provider === 'openai') defaultModel = 'gpt-4o-mini';
@@ -55,10 +63,10 @@ export async function testAIConnection(
 
   try {
     if (provider === 'gemini') {
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
-      const response = await fetch(endpoint, {
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+      const response = await fetchAI(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify({
           contents: [{ role: 'user', parts: [{ text: 'Halo, katakan "ok" jika terkoneksi.' }] }]
         })
@@ -84,7 +92,7 @@ export async function testAIConnection(
         headers['X-Title'] = 'Fictify';
       }
 
-      const response = await fetch(endpoint, {
+      const response = await fetchAI(endpoint, {
         method: 'POST',
         headers: headers,
         body: JSON.stringify({
@@ -174,7 +182,7 @@ export async function generateAIContent(
   try {
     if (provider === 'gemini') {
       const cleanModel = model.includes('/') ? model.split('/').pop() : model;
-      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${cleanModel}:generateContent?key=${apiKey}`;
+      const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${cleanModel}:generateContent`;
       
       const payloadContents = messages.map(msg => ({
         role: msg.role === 'model' ? 'model' : 'user',
@@ -196,9 +204,9 @@ export async function generateAIContent(
         };
       }
 
-      const response = await fetch(endpoint, {
+      const response = await fetchAI(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify(body)
       });
 
@@ -208,7 +216,7 @@ export async function generateAIContent(
       }
 
       const data = await response.json();
-      const reply = data.candidates?.[0]?.content?.parts?.[0]?.text;
+      const reply = data.candidates?.[0]?.content?.parts?.map((p: {text?: string; thought?: boolean}) => p.thought ? '' : p.text || '').join('');
       if (!reply) throw new Error('API Gemini tidak mengembalikan konten teks.');
 
       if (jsonMode) {
@@ -249,7 +257,7 @@ export async function generateAIContent(
         requestBody.response_format = { type: 'json_object' };
       }
 
-      const response = await fetch(endpoint, {
+      const response = await fetchAI(endpoint, {
         method: 'POST',
         headers: headers,
         body: JSON.stringify(requestBody)

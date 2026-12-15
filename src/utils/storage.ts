@@ -1,4 +1,4 @@
-import { get, set, del } from 'idb-keyval';
+import { get, set, del, keys } from 'idb-keyval';
 
 import type { StoryNode, NovelMeta, Character, Relationship, UserProfile, CloudRevision } from '../types';
 
@@ -43,10 +43,7 @@ export async function getNovelMeta(): Promise<NovelMeta | null> {
 }
 
 export async function setNovelMeta(meta: NovelMeta | null): Promise<void> {
-  if (meta) {
-    return setJSON(KEYS.NOVEL_META, meta);
-  }
-  return delJSON(KEYS.NOVEL_META);
+  return setJSON(KEYS.NOVEL_META, meta);
 }
 
 export async function getCharacters(): Promise<Character[]> {
@@ -150,7 +147,7 @@ export async function migrateFromLocalStorage(): Promise<boolean> {
     if (existing !== undefined) continue;
 
     try {
-      await setJSON(idbKey, JSON.parse(lsData));
+      await setJSON(idbKey, lsKey === KEYS.NOTES || lsKey === KEYS.BOOK_COVER ? lsData : JSON.parse(lsData));
       migrated = true;
     } catch {
       // skip invalid JSON
@@ -183,5 +180,14 @@ export async function migrateFromLocalStorage(): Promise<boolean> {
     } catch { /* skip */ }
   }
 
+  const oldAccountKeys = new Set([...lsCloudUsers,...(await keys()).filter((k): k is string => typeof k === 'string' && k.startsWith('gemini-cloud-user-'))]);
+  for (const key of oldAccountKeys) {
+    try {
+      const old = await getJSON<Record<string,unknown>>(key);
+      if (old?.password !== undefined) { delete old.password; await setJSON(key,old); }
+      const raw = localStorage.getItem(key);
+      if (raw) { const profile = JSON.parse(raw); delete profile.password; localStorage.setItem(key,JSON.stringify(profile)); }
+    } catch { /* preserve manuscript */ }
+  }
   return migrated;
 }

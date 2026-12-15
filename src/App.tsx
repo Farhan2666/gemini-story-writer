@@ -1,4 +1,4 @@
-import React, { useEffect, Suspense, lazy } from 'react';
+import React, { useEffect, Suspense, lazy, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
@@ -6,7 +6,7 @@ import {
   Globe, Users, Save, Loader2, Plus, Download, FileText, Pencil, 
   Trash2, MessageSquare, PenTool, DatabaseBackup, Upload, Wand2, 
   Maximize2, Minimize2, Volume2, Target, Image as ImageIcon,
-  Folder, FolderOpen, Network, Cloud, LogIn, UserCheck, Cpu, Feather,
+  Folder, FolderOpen, Network, UserCheck, Cpu, Feather,
   Sun, Moon, BarChart3, CheckCircle2, BookOpen
 } from 'lucide-react';
 
@@ -18,22 +18,25 @@ const AIChatPanel = lazy(() => import('./components/AIChatPanel'));
 const NotesManager = lazy(() => import('./components/NotesManager'));
 const Outliner = lazy(() => import('./components/Outliner'));
 const CoverGenerator = lazy(() => import('./components/CoverGenerator'));
-const CloudManager = lazy(() => import('./components/CloudManager'));
+const LocalWorkspace = lazy(() => import('./components/LocalWorkspace'));
 const CharacterMindMap = lazy(() => import('./components/CharacterMindMap'));
 const APISettings = lazy(() => import('./components/APISettings'));
 
 import { useUISettings } from './hooks/useUISettings';
 import { useStoryNodes } from './hooks/useStoryNodes';
 import { useNovelMeta } from './hooks/useNovelMeta';
-import { useCloudSync } from './hooks/useCloudSync';
 
 import type { StoryNode } from './types';
+import { captureProject, restoreProject, downloadProject, safeHTML, escapeHTML, canMove, plainText, saveLocalRevision } from './utils/project';
+import { setNodes as persistNodes } from './utils/storage';
 
 export default function App() {
   const ui = useUISettings();
   const nodesHook = useStoryNodes();
   const novelMetaHook = useNovelMeta();
-  const cloudHook = useCloudSync();
+  const loadedChapter = useRef('');
+  const [liveWords, setLiveWords] = useState(0);
+  const [saveError, setSaveError] = useState(false);
 
   const editor = useEditor({
     extensions: [
@@ -53,43 +56,50 @@ export default function App() {
   // Apply dark mode + load async data on mount
   useEffect(() => {
     ui.applyDarkModeOnMount();
-    novelMetaHook.loadNovelMeta();
-    cloudHook.loadUser();
+
   }, []);
+
+  useEffect(() => { if (nodesHook.isLoaded) void novelMetaHook.loadNovelMeta(); }, [nodesHook.isLoaded,novelMetaHook.loadNovelMeta]);
 
   // Update editor when active chapter changes
   useEffect(() => {
     if (editor && nodesHook.isLoaded) {
       const activeCh = nodesHook.nodes.find(n => n.id === nodesHook.activeChapterId && n.type === 'chapter');
       if (activeCh) {
-        editor.commands.setContent(activeCh.content || '', { emitUpdate: false });
+        if (loadedChapter.current !== activeCh.id) {
+          loadedChapter.current = activeCh.id;
+          editor.commands.setContent(activeCh.content || '', { emitUpdate: false });
+          setLiveWords(editor.getText().trim().split(/\s+/).filter(Boolean).length);
+        }
       }
     }
   }, [nodesHook.activeChapterId, editor, nodesHook.nodes, nodesHook.isLoaded]);
 
-  const saveStory = () => {
+  useEffect(() => {
+    if (!editor || !nodesHook.isLoaded) return;
+    const update = () => {
+      const id = loadedChapter.current;
+      if (!id) return;
+      const content = editor.getHTML();
+      try { localStorage.setItem('fictify-editor-recovery', JSON.stringify({id,content})); } catch { /* IndexedDB remains available */ }
+      nodesHook.updateNodeContent(id,content);
+      setLiveWords(editor.getText().trim().split(/\s+/).filter(Boolean).length);
+    };
+    const failed = () => setSaveError(true);
+    editor.on('update',update);
+    window.addEventListener('fictify-save-error',failed);
+    return () => { editor.off('update',update); window.removeEventListener('fictify-save-error',failed); };
+  }, [editor,nodesHook.isLoaded,nodesHook.updateNodeContent]);
+
+  const currentNodes = () => nodesHook.nodes.map(n => n.id === loadedChapter.current && editor ? {...n,content:editor.getHTML()} : n);
+  const saveStory = async () => {
     if (editor) {
       const newContent = editor.getHTML();
       nodesHook.updateNodeContent(nodesHook.activeChapterId, newContent);
-      ui.showToast('Bab berhasil disimpan!');
+      try { await persistNodes(currentNodes()); setSaveError(false); ui.setLastSaved(new Date()); ui.showToast('Bab berhasil disimpan!'); } catch { setSaveError(true); ui.showToast('Gagal menyimpan. Unduh backup untuk melindungi naskah.'); }
 
-      if (cloudHook.user) {
-        const freshNodes = nodesHook.nodes.map(n =>
-          n.id === nodesHook.activeChapterId ? { ...n, content: newContent } : n
-        );
-        cloudHook.triggerCloudSyncDirectly(freshNodes, editor);
-      }
     }
   };
-
-  // Automated Simulated Cloud Sync every 30 seconds
-  useEffect(() => {
-    if (!cloudHook.user || novelMetaHook.novelMeta?.isComplete) return;
-    const interval = setInterval(() => {
-      cloudHook.triggerCloudSyncDirectly(nodesHook.nodes, editor);
-    }, 30000);
-    return () => clearInterval(interval);
-  }, [cloudHook.user, nodesHook.nodes, novelMetaHook.novelMeta?.isComplete]);
 
   // Compile full novel recursively
   const compileContentRecursively = (sourceNodes: StoryNode[], parentId: string | null, depth = 0): string => {
@@ -159,10 +169,10 @@ export default function App() {
       const children = updatedNodes.filter(n => n.parentId === parentId);
       children.forEach(node => {
         if (node.type === 'folder') {
-          html += `<h2>📁 ${node.title}</h2>`;
+          html += `<h2>${escapeHTML(node.title)}</h2>`;
           buildHTML(node.id);
         } else {
-          html += `<div class="chapter"><h3>${node.title}</h3><div>${node.content || ''}</div></div>`;
+          html += `<div class="chapter"><h3>${escapeHTML(node.title)}</h3><div>${safeHTML(node.content || '')}</div></div>`;
         }
       });
     };
@@ -182,106 +192,33 @@ export default function App() {
     window.print();
   };
 
-  const handleBackup = () => {
-    const currentEditorContent = editor?.getHTML() || "";
-    const updatedNodes = nodesHook.nodes.map(n => 
-      n.id === nodesHook.activeChapterId ? { ...n, content: currentEditorContent } : n
-    );
-    
-    const projectData = {
-      version: "3.0",
-      nodes: updatedNodes,
-      characters: JSON.parse(localStorage.getItem('fictify-characters') || '[]'),
-      world: JSON.parse(localStorage.getItem('fictify-worldview') || '{}'),
-      notes: localStorage.getItem('fictify-notes') || '',
-      novelMeta: novelMetaHook.novelMeta,
-    };
+  const snapshot = () => captureProject(currentNodes(),novelMetaHook.novelMeta);
+  useEffect(() => {
+    if (!nodesHook.isLoaded || novelMetaHook.isGenerating) return;
+    const interval = setInterval(() => { if (document.visibilityState === 'visible') void snapshot().then(p=>saveLocalRevision(p,'Otomatis')).catch(()=>setSaveError(true)); }, 300000);
+    return () => clearInterval(interval);
+  }, [nodesHook.isLoaded,nodesHook.nodes,novelMetaHook.novelMeta,novelMetaHook.isGenerating,editor]);
 
-    const blob = new Blob([JSON.stringify(projectData, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Novel_Saya.fictify';
-    a.click();
-    URL.revokeObjectURL(url);
+  const handleBackup = async () => {
+    try { downloadProject(await captureProject(currentNodes(),novelMetaHook.novelMeta)); }
+    catch { ui.showToast('Backup gagal. Jangan tutup halaman.'); }
   };
 
-  const handleLoadProject = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
+  const handleRestoreLocal = async (data: unknown) => {
+    if (novelMetaHook.isGenerating) return;
+    if (!confirm('Pulihkan proyek? Salinan proyek saat ini akan dipertahankan untuk pemulihan.')) return;
+    try {
+      await restoreProject(data,await captureProject(currentNodes(),novelMetaHook.novelMeta));
+      window.location.reload();
+    } catch (error) { ui.showToast(error instanceof Error ? error.message : 'Pemulihan gagal.'); }
+  };
+
+  const handleLoadProject = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file=event.target.files?.[0]; event.target.value='';
     if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      try {
-        const content = e.target?.result as string;
-        const data = JSON.parse(content);
-
-        if (data.nodes) {
-          if (!Array.isArray(data.nodes)) {
-            throw new Error('Format file tidak valid: nodes harus berupa array');
-          }
-          if (!data.nodes.every((n: any) => n && typeof n.id === 'string' && typeof n.title === 'string' && (n.type === 'chapter' || n.type === 'folder'))) {
-            throw new Error('Format node tidak valid: setiap node harus memiliki id, title, dan type yang benar');
-          }
-          nodesHook.setNodes(data.nodes);
-          const firstCh = data.nodes.find((n: any) => n.type === 'chapter');
-          if (firstCh) {
-            nodesHook.setActiveChapterId(firstCh.id);
-            editor?.commands.setContent(firstCh.content || '');
-          }
-        } else if (data.chapters) {
-          if (!Array.isArray(data.chapters)) {
-            throw new Error('Format file tidak valid: chapters harus berupa array');
-          }
-          const migrated: StoryNode[] = data.chapters.map((ch: any) => ({
-            id: ch.id,
-            title: ch.title,
-            type: 'chapter' as const,
-            parentId: null,
-            content: ch.content
-          }));
-          nodesHook.setNodes(migrated);
-          nodesHook.setActiveChapterId(migrated[0].id);
-          editor?.commands.setContent(migrated[0].content || '');
-        }
-
-        if (data.characters) localStorage.setItem('fictify-characters', JSON.stringify(data.characters));
-        if (data.world) localStorage.setItem('fictify-worldview', JSON.stringify(data.world));
-        if (data.notes !== undefined) localStorage.setItem('fictify-notes', data.notes);
-        if (data.novelMeta) {
-          localStorage.setItem('fictify-novel-meta', JSON.stringify(data.novelMeta));
-          novelMetaHook.setNovelMeta(data.novelMeta);
-        }
-
-        ui.showToast("Proyek berhasil dipulihkan!");
-        setTimeout(() => window.location.reload(), 1000);
-      } catch {
-        ui.showToast("File proyek tidak valid atau rusak.");
-      }
-    };
-    reader.readAsText(file);
-    event.target.value = '';
-  };
-
-  const handleRestoreFromCloud = (cloudData: any) => {
-    if (cloudData.nodes) {
-      nodesHook.setNodes(cloudData.nodes);
-      const firstCh = cloudData.nodes.find((n: any) => n.type === 'chapter');
-      if (firstCh) {
-        nodesHook.setActiveChapterId(firstCh.id);
-        if (editor) editor.commands.setContent(firstCh.content || '');
-      }
-    }
-    if (cloudData.characters) localStorage.setItem('fictify-characters', JSON.stringify(cloudData.characters));
-    if (cloudData.world) localStorage.setItem('fictify-worldview', JSON.stringify(cloudData.world));
-    if (cloudData.notes !== undefined) localStorage.setItem('fictify-notes', cloudData.notes);
-    if (cloudData.novelMeta) {
-      localStorage.setItem('fictify-novel-meta', JSON.stringify(cloudData.novelMeta));
-      novelMetaHook.setNovelMeta(cloudData.novelMeta);
-    }
-
-    ui.showToast("Restorasi data dari Fictify Berhasil!");
-    setTimeout(() => window.location.reload(), 800);
+    if (file.size > 50*1024*1024) { ui.showToast('File proyek terlalu besar.'); return; }
+    try { await handleRestoreLocal(JSON.parse(await file.text())); }
+    catch { ui.showToast('File proyek tidak valid.'); }
   };
 
   const handleSpeak = () => {
@@ -318,9 +255,10 @@ export default function App() {
     }
   };
 
-  const wordCount = editor ? editor.getText().trim().split(/\s+/).filter(w => w.length > 0).length : 0;
+  const wordCount = liveWords;
+  const totalWords = React.useMemo(() => nodesHook.nodes.filter(n=>n.type==='chapter').reduce((sum,n)=>sum+plainText(n.content).split(/\s+/).filter(Boolean).length,0),[nodesHook.nodes]);
   const charCount = editor ? editor.getText().replace(/\s/g, '').length : 0;
-  const progressPercent = Math.min((wordCount / ui.wordGoal) * 100, 100);
+  const progressPercent = Math.min((wordCount / Math.max(1,ui.wordGoal)) * 100, 100);
   const chapterCount = nodesHook.nodes.filter(n => n.type === 'chapter').length;
   const characters = (() => { try { return JSON.parse(localStorage.getItem('fictify-characters') || '[]'); } catch { return []; } })();
 
@@ -371,23 +309,16 @@ export default function App() {
     }
     if (ui.activeTab === 'cloud') {
       return (
-        <CloudManager 
-          user={cloudHook.user}
-          setUser={cloudHook.setUser}
-          syncStatus={cloudHook.syncStatus}
-          triggerSync={() => cloudHook.triggerCloudSyncDirectly(nodesHook.nodes, editor)}
-          onRestore={handleRestoreFromCloud}
-          wordCount={wordCount}
-          chapterCount={chapterCount}
-        />
+        <LocalWorkspace capture={snapshot} onRestore={handleRestoreLocal} busy={novelMetaHook.isGenerating} onBackup={handleBackup}        />
       );
     }
     return (
         <div className={`flex-1 overflow-auto p-3 sm:p-6 lg:p-8 relative transition-all duration-500 ${ui.isZenMode ? 'bg-black' : ''}`}>
         <div className={`max-w-3xl mx-auto rounded-xl shadow-xl overflow-hidden relative transition-all duration-500 ${ui.isZenMode ? 'bg-black border-transparent' : 'bg-gray-800/30 border border-gray-700/50'}`}>
            
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-gray-700/30 text-xs text-gray-400"><span>{totalWords.toLocaleString('id-ID')} kata dalam novel</span><span role="status" className={saveError?'text-red-400':'text-emerald-400'}>{saveError?'Penyimpanan gagal — unduh backup':'Autosave aktif'}</span></div>
             {m && (
-             <div className="px-4 pt-4 pb-0 flex items-center justify-between border-b border-gray-700/30">
+             <div className="px-4 py-3 flex flex-wrap gap-3 items-center justify-between border-b border-gray-700/30">
                <div className="flex items-center gap-2">
                  <div className="flex gap-1">
                     {Array.from({ length: Math.min(m.targetBabCount, 50) }).map((_, i) => (
@@ -444,7 +375,7 @@ export default function App() {
              </div>
            )}
 
-           <EditorContent editor={editor} className="min-h-[60vh] max-h-[70vh] overflow-y-auto" />
+           <EditorContent editor={editor} className="fictify-manuscript min-h-[60vh]" />
            
            {novelMetaHook.isGenerating && (
                <div className="absolute inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center z-10">
@@ -468,7 +399,7 @@ export default function App() {
     return sortedNodes.map(node => {
       const isFolder = node.type === 'folder';
       const isSelected = ui.activeTab === 'chapter' && nodesHook.activeChapterId === node.id;
-      const targetFolders = nodesHook.nodes.filter(n => n.type === 'folder' && n.id !== node.id);
+      const targetFolders = nodesHook.nodes.filter(n => n.type === 'folder' && canMove(nodesHook.nodes,node.id,n.id));
 
       return (
         <div key={node.id} className="relative group mt-0.5">
@@ -554,7 +485,7 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen bg-[#0d1117] text-gray-200 font-sans overflow-hidden">
+    <div className="fictify-shell flex h-dvh bg-[#0d1117] text-gray-200 font-sans overflow-hidden">
       
       {/* Ambient Background with gradient + starfield */}
       <div className="relative" style={{ position: 'fixed', inset: 0, zIndex: -1 }}>
@@ -712,45 +643,12 @@ export default function App() {
             </div>
           </div>
 
-          {/* Bottom of Sidebar: Login/Cloud Sync Status widget */}
-          <div className="p-3 border-t border-gray-900 bg-gray-950 shrink-0">
-            <button
-              onClick={() => { ui.setActiveTab('cloud'); ui.closeSidebar(); }}
-              className={`w-full flex items-center justify-between p-3.5 rounded-xl border transition-all text-left ${
-                cloudHook.user 
-                  ? 'bg-purple-950/15 border-purple-500/20 hover:bg-purple-950/30' 
-                  : 'bg-gray-900/50 border-gray-800/80 hover:bg-gray-900 hover:border-gray-700'
-              }`}
-            >
-              <div className="flex items-center gap-2.5 min-w-0">
-                {cloudHook.user ? (
-                  <div className="w-8 h-8 rounded-lg bg-purple-900/40 border border-purple-500/30 flex items-center justify-center text-sm shrink-0">
-                    {cloudHook.user.avatar.substring(0, 2)}
-                  </div>
-                ) : (
-                  <div className="w-8 h-8 rounded-lg bg-gray-800 border border-gray-700 flex items-center justify-center shrink-0">
-                    <Cloud className="w-4 h-4 text-gray-500" />
-                  </div>
-                )}
-
-                <div className="min-w-0">
-                  <h4 className="text-xs font-bold text-gray-200 truncate leading-tight">
-                    {cloudHook.user ? cloudHook.user.penName : 'Offline Workspace'}
-                  </h4>
-                  <p className="text-[9px] text-gray-500 mt-0.5 truncate font-medium">
-                    {cloudHook.user ? 'Fictify Sync Aktif' : 'Masuk Akun'}
-                  </p>
-                </div>
-              </div>
-
-              {cloudHook.user ? (
-                <span className={`w-2 h-2 rounded-full shrink-0 ${
-                  cloudHook.syncStatus === 'syncing' ? 'bg-amber-400 animate-ping' :
-                  cloudHook.syncStatus === 'synced' ? 'bg-emerald-400' : 'bg-purple-500'
-                }`} />
-              ) : (
-                <LogIn className="w-3.5 h-3.5 text-gray-500" />
-              )}
+          <div className="p-3 border-t border-gray-800 bg-gray-950 shrink-0">
+            <button onClick={() => { ui.setActiveTab('cloud'); ui.closeSidebar(); }}
+              className="w-full flex items-center gap-3 p-3 rounded-xl border border-gray-800 hover:border-purple-500/50 bg-gray-900/50 text-left">
+              <DatabaseBackup className="w-5 h-5 text-purple-400 shrink-0" />
+              <span className="flex-1 min-w-0"><span className="block text-sm font-semibold">Perpustakaan novel</span><span className="block text-xs text-gray-400">Lokal · tanpa akun</span></span>
+              <span className="w-2 h-2 rounded-full bg-emerald-400" />
             </button>
           </div>
 
@@ -759,7 +657,7 @@ export default function App() {
       )}
 
       {/* Main Content Area */}
-      <div className="flex-1 flex flex-col pb-16 lg:pb-0">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col pb-16 lg:pb-0">
         {/* Topbar */}
         {!ui.isZenMode && (
           <div className="h-14 border-b border-gray-850 bg-gray-900/30 backdrop-blur flex items-center justify-between px-3 lg:px-6 shrink-0 relative z-30">
@@ -767,7 +665,7 @@ export default function App() {
               <button
                 onClick={() => ui.setIsSidebarOpen(true)}
                 className="lg:hidden p-2 text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg transition-colors"
-                title="Open menu"
+                title="Buka menu" aria-label="Buka menu"
               >
                 <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h16" />
@@ -781,7 +679,7 @@ export default function App() {
                  ui.activeTab === 'outliner' ? 'Pembuat Kerangka Cerita AI' :
                  ui.activeTab === 'cover' ? 'Pembuat Sampul Buku AI' :
                  ui.activeTab === 'mindmap' ? 'Peta Hubungan Tokoh' :
-                 ui.activeTab === 'cloud' ? 'Manajemen Sinkronisasi Fictify' :
+                 ui.activeTab === 'cloud' ? 'Perpustakaan & cadangan' :
                  `Sedang Menulis: ${activeChapterTitle}`}
               </h2>
             </div>
@@ -895,7 +793,7 @@ export default function App() {
               )}
               {ui.activeTab === 'chapter' && (
                 <button 
-                  onClick={() => { saveStory(); ui.setLastSaved(new Date()); }}
+                  onClick={() => { void saveStory(); }}
                   className="flex items-center gap-1 bg-purple-600 hover:bg-purple-500 text-white px-2 lg:px-4 py-1.5 rounded-md text-xs font-bold shadow-lg shadow-purple-900/20 transition-all cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
@@ -969,7 +867,7 @@ export default function App() {
                 onClick={() => ui.setIsRightPanelOpen(false)}
               />
             )}
-            <div className={`fixed lg:relative inset-y-0 right-0 z-50 lg:z-auto w-80 lg:w-[28rem] bg-gray-950 border-l border-gray-850 flex flex-col shrink-0 transition-transform duration-300 ${
+            <div className={`fixed lg:relative inset-y-0 right-0 z-50 lg:z-auto w-80 lg:w-72 bg-gray-950 border-l border-gray-850 flex flex-col shrink-0 transition-transform duration-300 ${
               ui.isRightPanelOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'
             }`}>
               <div className="flex items-center justify-between p-3 border-b border-gray-850 lg:hidden">
@@ -1005,7 +903,7 @@ export default function App() {
 
       {/* Toast Notification */}
       {ui.toastMessage && (
-        <div className="fixed bottom-20 left-1/2 -translate-x-1/2 bg-gray-900 text-emerald-400 border border-emerald-500/20 px-6 py-3.5 rounded-full shadow-2xl flex items-center gap-2.5 animate-in slide-in-from-bottom-5 fade-in duration-300 z-[70] backdrop-blur-md">
+        <div role="status" className="fixed bottom-20 left-1/2 -translate-x-1/2 bg-gray-900 text-emerald-400 border border-emerald-500/20 px-6 py-3.5 rounded-full shadow-2xl flex items-center gap-2.5 animate-in slide-in-from-bottom-5 fade-in duration-300 z-[70] backdrop-blur-md">
           <UserCheck className="w-4 h-4" />
           <span className="text-xs font-bold">{ui.toastMessage}</span>
         </div>
@@ -1025,8 +923,8 @@ export default function App() {
             <div className="space-y-4">
               <div className="grid grid-cols-2 gap-3">
                 <div className="bg-gray-800/50 rounded-xl p-3 text-center">
-                  <div className="text-2xl font-bold text-purple-400">{wordCount.toLocaleString()}</div>
-                  <div className="text-[10px] text-gray-500 mt-0.5">Total Kata</div>
+                  <div className="text-2xl font-bold text-purple-400">{totalWords.toLocaleString()}</div>
+                  <div className="text-[10px] text-gray-500 mt-0.5">Kata dalam novel</div>
                 </div>
                 <div className="bg-gray-800/50 rounded-xl p-3 text-center">
                   <div className="text-2xl font-bold text-emerald-400">{charCount.toLocaleString()}</div>
@@ -1091,8 +989,8 @@ export default function App() {
               onClick={() => { ui.setActiveTab('cloud'); ui.closeSidebar(); }}
               className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg transition-colors min-w-[48px] ${ui.activeTab === 'cloud' ? 'text-purple-400' : 'text-gray-500'}`}
             >
-              <Cloud className="w-5 h-5" />
-              <span className="text-[10px]">Cloud</span>
+              <DatabaseBackup className="w-5 h-5" />
+              <span className="text-[10px]">Novel</span>
             </button>
           </div>
         </div>

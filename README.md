@@ -1,77 +1,19 @@
 # FICTIFY
-
-> **AI-powered novel & story writing application**
-
-FICTIFY is a modern web application for writers — from short stories to full novels. Built with React, TypeScript, and powered by AI assistance to help you outline, write, and polish your stories.
-
----
+Local-first AI novel writing studio. Write without a FICTIFY account or server database. Manuscripts, characters, worldbuilding, notes and local backups live in your browser's IndexedDB. Small settings and compatibility data may use Web Storage.
 
 ## Features
+- TipTap rich text editor, chapters and folders, AI outliner, character manager, mind map, worldbuilding, notes, cover generator, AI chat.
+- Candidate local-first branch adds novel library, revision snapshots, import/export and draft recovery.
+- Bring your own AI key: Gemini, OpenAI, DeepSeek, Groq, OpenRouter. Requests send relevant text to the selected provider; local storage is not the same as fully offline AI. Cover generation also uses an external provider.
+- Back up .fictify files regularly: clearing browser data, private mode, different origins, or changing browsers/devices can make local projects unavailable.
 
-### Smart Editor
-- Rich text editor powered by TipTap
-- Chapter-based outlining system
-- Auto-save your progress
-
-### AI Writing Assistant
-- Chat with AI to brainstorm ideas
-- AI-powered story suggestions
-- Multiple AI provider support (Gemini, OpenAI, DeepSeek, Groq, OpenRouter)
-
-### Character Manager
-- Create and manage characters
-- Track character traits, backstories, and relationships
-
-### World Builder
-- Build the universe of your story
-- Manage locations, lore, and world rules
-
-### Cover Generator
-- Generate book covers using AI
-- Customize styles and themes
-
-### Cloud Sync
-- Login to sync your projects across devices
-- Automatic cloud backups
-
-### Notes & Outliner
-- Keep notes alongside your writing
-- Drag-and-drop chapter organization
-
----
-
-## Getting Started
-
-### Prerequisites
-- Node.js 18+
-- npm or yarn
-
-### Installation
-
+## Development
+Node.js 22.12+ recommended.
 ```bash
 git clone https://github.com/Farhan2666/gemini-story-writer.git
-cd fictify
-npm install
+cd gemini-story-writer
+npm ci
 npm run dev
-```
-
----
-
-## Tech Stack
-
-React 19, TypeScript, Vite, Tailwind CSS 4, TipTap, Lucide React
-
----
-
-## Build
-
-```bash
 npm run build
-npm run preview
 ```
-
----
-
-## License
-
-MIT
+Configure an API key in the app. Never embed a shared secret in a VITE_* environment variable. See PROGRESS.md and NEXT_TASK.md for the current candidate's verification state.

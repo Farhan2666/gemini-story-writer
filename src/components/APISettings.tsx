@@ -66,7 +66,7 @@ export default function APISettings({ isOpen, onClose, onSaveNotify }: APISettin
   useEffect(() => {
     if (isOpen) {
       const savedProvider = (localStorage.getItem('fictify-api-provider') as AIProvider) || 'gemini';
-      const savedKey = localStorage.getItem('fictify-api-key') || '';
+      const savedKey = sessionStorage.getItem('fictify-api-key') || localStorage.getItem('fictify-api-key') || '';
       const savedModel = localStorage.getItem('fictify-api-model') || '';
 
       setProvider(savedProvider);
@@ -136,13 +136,14 @@ export default function APISettings({ isOpen, onClose, onSaveNotify }: APISettin
       return;
     }
 
-    if (!apiKey.trim() && provider !== 'gemini') {
+    if (!apiKey.trim()) {
       alert('Kunci API tidak boleh kosong.');
       return;
     }
 
     localStorage.setItem('fictify-api-provider', provider);
-    localStorage.setItem('fictify-api-key', apiKey.trim());
+    sessionStorage.setItem('fictify-api-key', apiKey.trim());
+    localStorage.removeItem('fictify-api-key');
     localStorage.setItem('fictify-api-model', modelToSave);
 
     setSaveSuccess(true);
@@ -155,8 +156,9 @@ export default function APISettings({ isOpen, onClose, onSaveNotify }: APISettin
   };
 
   const handleReset = () => {
-    if (confirm('Apakah Anda yakin ingin menghapus konfigurasi API kustom Anda dan kembali ke kunci .env.local default?')) {
+    if (confirm('Apakah Anda yakin ingin menghapus konfigurasi API kustom Anda dan kembali ke pengaturan awal?')) {
       localStorage.removeItem('fictify-api-provider');
+      sessionStorage.removeItem('fictify-api-key');
       localStorage.removeItem('fictify-api-key');
       localStorage.removeItem('fictify-api-model');
       onSaveNotify();

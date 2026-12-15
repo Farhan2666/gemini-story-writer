@@ -45,3 +45,19 @@ code {
     page-break-after: always;
   }
 }
+
+/* Local-first studio: readable manuscript and keyboard-friendly controls. */
+.fictify-shell { height:100dvh; }
+.fictify-shell button:focus-visible, .fictify-shell input:focus-visible,
+.fictify-shell select:focus-visible, .fictify-shell textarea:focus-visible,
+.fictify-shell a:focus-visible { outline:2px solid #a78bfa; outline-offset:3px; }
+.fictify-shell button:disabled { cursor:not-allowed; }
+.fictify-manuscript .ProseMirror { max-width:76ch; margin:auto; font-size:1.05rem; line-height:1.85; padding:2rem clamp(1rem,4vw,3rem) 5rem; overflow-wrap:anywhere; }
+.fictify-manuscript .ProseMirror p { margin:0 0 1em; }
+.fictify-manuscript .ProseMirror h1,.fictify-manuscript .ProseMirror h2 { font-weight:650; font-size:1.5em; margin:1.1em 0 .6em; }
+.fictify-manuscript .ProseMirror ul { list-style:disc; padding-left:1.5em; }
+.fictify-manuscript .ProseMirror ol { list-style:decimal; padding-left:1.5em; }
+.fictify-manuscript .ProseMirror blockquote { border-left:3px solid #a78bfa; padding-left:1em; }
+.fictify-manuscript .ProseMirror p.is-editor-empty:first-child::before { color:#888; content:attr(data-placeholder); float:left; height:0; pointer-events:none; }
+@media(max-width:640px) { .fictify-manuscript .ProseMirror { font-size:1rem; padding:1.25rem 1rem 4rem; } }
+@media(prefers-reduced-motion:reduce) { .fictify-shell *, .fictify-shell *::before, .fictify-shell *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } }

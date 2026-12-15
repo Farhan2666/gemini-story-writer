@@ -1,6 +1,8 @@
 import { useState, useRef, useEffect } from 'react';
 import { Bot, User, Send, Loader2 } from 'lucide-react';
 import { generateAIContent } from '../utils/ai';
+import { getNovelMeta } from '../utils/storage';
+import { activeWorkspaceId } from '../utils/project';
 
 interface Message {
   role: 'user' | 'model';
@@ -8,9 +10,13 @@ interface Message {
 }
 
 export default function AIChatPanel() {
-  const [messages, setMessages] = useState<Message[]>([
+  const chatKey = 'fictify-chat-' + activeWorkspaceId();
+  const [messages, setMessages] = useState<Message[]>(() => {
+    try { const saved = JSON.parse(localStorage.getItem(chatKey) || 'null'); if (Array.isArray(saved) && saved.length) return saved; } catch { /* use greeting */ }
+    return [
     { role: 'model', text: 'Halo! Saya asisten tulismu. Tanyakan apa saja tentang plot, atau minta ide nama karakter.' }
-  ]);
+  ]; });
+  useEffect(() => { try { localStorage.setItem(chatKey,JSON.stringify(messages.slice(-100))); } catch { /* chat is optional */ } }, [messages,chatKey]);
   const [input, setInput] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
@@ -77,17 +83,19 @@ export default function AIChatPanel() {
         if (w.history) worldContext += `- Sejarah & Faksi: ${w.history}\n`;
       }
 
+      const meta = await getNovelMeta();
+      const memory = meta ? JSON.stringify({premise:meta.premise,outline:meta.plotInduk,summaries:meta.chapterSummaries,lore:meta.loreState}).slice(-30000) : '';
       const systemPrompt = `Anda adalah Co-Writer AI untuk novel fiksi. Anda memahami dunia, karakter, dan relasi mereka secara mendalam.
 
 ${worldContext ? `${worldContext}\n` : ''}${characterContext ? `${characterContext}\n` : ''}
 
-[PANDUAN MERESPON]
+[MEMORI NOVEL]\n${memory}\n[PANDUAN MERESPON]
 1. Jawab pertanyaan user secara kontekstual berdasarkan lore dunia dan karakter yang sudah ditetapkan.
 2. Jika ditanya ide cerita, gunakan prinsip "Show, Don't Tell" — beri saran yang spesifik dan dapat ditulis, bukan abstrak.
 3. Jaga konsistensi: jangan menyarankan plot yang bertentangan dengan aturan dunia atau kepribadian karakter.
 4. Jika user bertanya di luar konteks cerita, tetap bantu dengan ramah.`;
 
-      const apiHistory = messages.slice(1).map(m => ({
+      const apiHistory = messages.slice(-20).map(m => ({
         role: m.role,
         text: m.text
       }));

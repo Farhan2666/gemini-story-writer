@@ -3,7 +3,8 @@ import { Editor } from '@tiptap/react';
 import { generateAIContent } from '../utils/ai';
 import { buildCharacterContext, buildWorldContext, WRITING_STYLE_PROMPTS } from '../utils/novelGenerator';
 import type { WritingStyle } from '../utils/novelGenerator';
-import { useRef, useEffect } from 'react';
+import { useRef, useEffect, useState } from 'react';
+import { escapeHTML } from '../utils/project';
 
 interface AIPanelProps {
   editor: Editor | null;
@@ -23,17 +24,13 @@ export default function AIPanel({
   writingStyle
 }: AIPanelProps) {
 
-  const typingTimeoutRef = useRef<any>(null);
+  const [proposal, setProposal] = useState<{text:string; original:string; mode:string} | null>(null);
   const isMounted = useRef(true);
 
   // Bersihkan timeout saat komponen dilepas untuk menghindari kebocoran memori
   useEffect(() => {
-    return () => {
-      isMounted.current = false;
-      if (typingTimeoutRef.current) {
-        clearTimeout(typingTimeoutRef.current);
-      }
-    };
+    isMounted.current = true;
+    return () => { isMounted.current = false; };
   }, []);
 
   const getChapterSummary = (): string => {
@@ -80,6 +77,8 @@ export default function AIPanel({
   const generateAI = async (promptType: string) => {
     if (!editor) return;
 
+    const original = editor.getHTML();
+    setProposal(null);
     setIsGenerating(true);
     try {
       const characterContext = buildCharacterContext();
@@ -100,10 +99,10 @@ export default function AIPanel({
 
         if (cleanText.length > 10) {
           if (cleanText.length > 8000) {
-            const before = cleanText.substring(0, 8000);
+            const before = cleanText.slice(-8000);
             const breakPoint = before.lastIndexOf('\n');
             if (breakPoint > 100) {
-              previousChapterText = before.substring(0, breakPoint) +
+              previousChapterText = before +
                 `\n\n[...${cleanText.length - 8000} karakter...]\n\n`;
             } else {
               previousChapterText = before +
@@ -135,6 +134,7 @@ ${styleRule}
 [KONSISTENSI KARAKTER & PETA HUBUNGAN]
 Anda wajib patuh pada detail karakter yang terlibat di bawah ini. Jaga agar tindakan, cara berbicara, dan keputusan mereka tetap konsisten dengan kepribadian dan dinamika hubungan mereka:
 ${characterContext}
+${worldContext}
 
 [ARAHAN PLOT NOVEL - Patuhi plot induk ini]
 ${novelMetaContext || 'Tidak ada plot induk yang ditetapkan.'}
@@ -143,7 +143,7 @@ ${novelMetaContext || 'Tidak ada plot induk yang ditetapkan.'}
 Gunakan potongan teks bab sebelumnya dan teks aktif saat ini sebagai fondasi kontinuitas agar tidak terjadi lubang plot (plot hole) atau perubahan suasana yang mendadak:
 - Ringkasan Plot Bab Ini: ${chapterSummary || 'Tidak ada ringkasan plot khusus.'}
 - Akhir Bab Sebelumnya: ${previousChapterText || 'Tidak ada bab sebelumnya.'}
-- Teks Aktif Saat Ini (Gunakan teks ini sebagai pijakan melompat): ${currentText}
+- Teks Aktif Saat Ini (Gunakan teks ini sebagai pijakan melompat): ${currentText.slice(-24000)}
 
 [LANGUAGE RULE]
 You MUST write your response in the EXACT SAME LANGUAGE as the provided story context and editor content. Mirror the language of the text you are continuing.
@@ -157,22 +157,7 @@ Lanjutkan cerita di atas sebanyak 2-3 paragraf berikutnya. Langsung mulai dari k
           masterSystemPrompt
         );
 
-        let index = 0;
-        editor.commands.insertContent('\n\n');
-
-        const typeNextChar = () => {
-          if (!isMounted.current) return;
-          if (index < aiResult.length) {
-            editor.commands.insertContent(aiResult[index]);
-            index++;
-            const delay = Math.random() * 25 + 10;
-            typingTimeoutRef.current = setTimeout(typeNextChar, delay);
-          } else {
-            setIsGenerating(false);
-          }
-        };
-        typeNextChar();
-
+        if (isMounted.current) setProposal({text:aiResult,original,mode:'continue'});
       } else if (promptType === 'improve') {
         const systemPrompt = `Anda adalah editor novel profesional. Perbaiki gaya bahasa dari cerita berikut agar terasa ditulis oleh sastrawan manusia yang sangat berbakat, bukan oleh AI kaku.
 
@@ -190,22 +175,7 @@ ATURAN PERBAIKAN:
           systemPrompt
         );
 
-        let index = 0;
-        editor.commands.setContent('');
-
-        const typeNextChar = () => {
-          if (!isMounted.current) return;
-          if (index < aiResult.length) {
-            editor.commands.insertContent(aiResult[index]);
-            index++;
-            const delay = Math.random() * 15 + 5;
-            typingTimeoutRef.current = setTimeout(typeNextChar, delay);
-          } else {
-            setIsGenerating(false);
-          }
-        };
-        typeNextChar();
-
+        if (isMounted.current) setProposal({text:aiResult,original,mode:'improve'});
       } else if (promptType === 'idea') {
         const novelMetaContext = buildNovelMetaContext();
         const systemPrompt = `Anda adalah seorang kreator cerita yang jenius dan out-of-the-box. Berdasarkan konteks dunia, karakter, dan cerita yang ada, berikan 3 ide konflik atau plot twist orisinal yang mengejutkan dan tidak klise.
@@ -220,16 +190,24 @@ LANGUAGE RULE: Provide your ideas in the EXACT SAME LANGUAGE as the provided sto
           systemPrompt
         );
 
-        alert(aiResult);
+        if (isMounted.current) setProposal({text:aiResult,original,mode:'idea'});
         setIsGenerating(false);
       }
     } catch (error: any) {
       console.error(error);
       alert('Terjadi kesalahan saat memanggil AI: ' + error.message);
+    } finally {
       setIsGenerating(false);
     }
   };
 
+  const applyProposal = () => {
+    if (!editor || !proposal || editor.getHTML() !== proposal.original) { alert('Naskah berubah. Buat saran baru agar tidak menimpa tulisan.'); return; }
+    const html = proposal.text.split(/\n+/).filter(p=>p.trim()).map(p=>'<p>'+escapeHTML(p)+'</p>').join('');
+    if (proposal.mode === 'improve') editor.commands.setContent(html);
+    else editor.chain().focus('end').insertContent(html).run();
+    setProposal(null);
+  };
   return (
     <div className="w-72 bg-gray-950 border-l border-gray-800 p-4 flex flex-col">
       <div className="flex items-center gap-2 mb-6 text-purple-400">
@@ -267,6 +245,14 @@ LANGUAGE RULE: Provide your ideas in the EXACT SAME LANGUAGE as the provided sto
       <div className="mt-8 p-4 bg-gray-900 rounded-lg border border-gray-800 text-sm text-gray-400 leading-relaxed">
         <p>💡 <b>Kecerdasan Konteks:</b> Saat Anda menekan "Lanjutkan Cerita", AI akan diam-diam membaca profil karakter dan aturan dunia Anda terlebih dahulu!</p>
       </div>
+      {proposal && <section className="mt-4 rounded-xl border border-purple-500/30 p-3 space-y-3">
+        <h3 className="font-semibold text-sm">Pratinjau saran AI</h3>
+        <p className="whitespace-pre-wrap text-sm max-h-64 overflow-y-auto">{proposal.text}</p>
+        <div className="flex flex-wrap gap-2">
+          {proposal.mode !== 'idea' && <button className="rounded-lg bg-purple-600 px-3 py-2 text-white text-sm" onClick={applyProposal}>Terapkan</button>}
+          <button className="rounded-lg border border-gray-600 px-3 py-2 text-sm" onClick={()=>setProposal(null)}>Tutup</button>
+        </div>
+      </section>}
     </div>
   );
 }

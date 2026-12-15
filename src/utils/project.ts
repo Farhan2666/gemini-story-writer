@@ -1,0 +1,169 @@
+import { get, set, setMany, del, keys, update } from 'idb-keyval';
+import { KEYS, getNodes, getNovelMeta, getCharacters, getWorldview, getNotes, getRelationships, getMindmapPositions, getBookCover } from './storage';
+import type { StoryNode, NovelMeta, Character, Relationship } from '../types';
+
+export type ProjectSnapshot = {
+  version: '4.0';
+  nodes: StoryNode[];
+  novelMeta: NovelMeta | null;
+  characters: Character[];
+  world: Record<string, string>;
+  notes: string;
+  relationships: Relationship[];
+  mindmapPositions: Record<string, { x: number; y: number }>;
+  bookCover: string | null;
+  writingStyle: string;
+};
+export type Workspace = { id: string; title: string; updatedAt: string; snapshot: ProjectSnapshot };
+const LIBRARY = 'fictify-workspaces-v1';
+const ACTIVE = 'fictify-active-workspace';
+const RECOVERY = 'fictify-pre-restore';
+export function activeWorkspaceId() { return localStorage.getItem(ACTIVE) || 'legacy'; }
+export function plainText(html = ''): string {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  doc.querySelectorAll('script,style').forEach(el => el.remove());
+  doc.querySelectorAll('p,div,h1,h2,h3,h4,h5,h6,li,br').forEach(el => el.append('\n'));
+  return doc.body.textContent?.trim() || '';
+}
+export function escapeHTML(value: string) {
+  return value.replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c] || c));
+}
+export function safeHTML(value: string) {
+  const doc = new DOMParser().parseFromString(value, 'text/html');
+  const allowed = new Set(['P','H1','H2','H3','H4','H5','H6','BR','STRONG','B','EM','I','U','S','STRIKE','UL','OL','LI','BLOCKQUOTE','PRE','CODE','HR','SPAN','DIV','SUB','SUP','A']);
+  doc.querySelectorAll('script,style,iframe,object,embed,svg,math,template,form').forEach(el => el.remove());
+  for (const el of Array.from(doc.body.querySelectorAll('*'))) {
+    if (!allowed.has(el.tagName)) { el.replaceWith(...Array.from(el.childNodes)); continue; }
+    for (const attr of Array.from(el.attributes)) {
+      if (el.tagName === 'A' && attr.name === 'href' && /^(https?:\/\/|mailto:)/i.test(attr.value)) continue;
+      if (el.tagName === 'OL' && attr.name === 'start' && /^\d+$/.test(attr.value)) continue;
+      el.removeAttribute(attr.name);
+    }
+  }
+  return doc.body.innerHTML;
+}
+export function canMove(nodes: StoryNode[], id: string, parent: string | null): boolean {
+  if (!nodes.some(n => n.id === id)) return false;
+  const seen = new Set([id]);
+  while (parent !== null) {
+    if (seen.has(parent)) return false;
+    seen.add(parent);
+    const node = nodes.find(n => n.id === parent && n.type === 'folder');
+    if (!node) return false;
+    parent = node.parentId;
+  }
+  return true;
+}
+export function normalizeProject(input: unknown): ProjectSnapshot {
+  if (!input || typeof input !== 'object') throw new Error('Format proyek tidak valid.');
+  const raw = input as Record<string, unknown>;
+  const source = raw.nodes ?? (Array.isArray(raw.chapters) ? raw.chapters.map(c => ({ ...c, type:'chapter', parentId:null })) : null);
+  if (!Array.isArray(source) || source.length > 10000) throw new Error('Daftar bab tidak valid.');
+  const ids = new Set<string>();
+  const nodes: StoryNode[] = source.map(n => {
+    if (!n || typeof n.id !== 'string' || !n.id || ids.has(n.id) || typeof n.title !== 'string' ||
+        !['folder','chapter'].includes(n.type) || (n.content != null && typeof n.content !== 'string') ||
+        (n.parentId != null && typeof n.parentId !== 'string')) throw new Error('Struktur bab tidak valid atau ID duplikat.');
+    ids.add(n.id);
+    return { ...n, parentId:n.parentId ?? null, content:n.type === 'chapter' ? safeHTML(n.content || '') : undefined };
+  });
+  if (nodes.some(n => !canMove(nodes,n.id,n.parentId))) throw new Error('Struktur folder tidak valid atau melingkar.');
+  const meta = raw.novelMeta as NovelMeta | null | undefined;
+  if (meta && (!Array.isArray(meta.plotInduk) || typeof meta.premise !== 'string' || !Number.isInteger(meta.generatedBabCount) ||
+      !Number.isInteger(meta.targetBabCount) || meta.generatedBabCount < 0 || meta.targetBabCount < 1 ||
+      !meta.loreState || !Array.isArray(meta.loreState.character_status) || !Array.isArray(meta.loreState.unresolved_mysteries))) {
+    throw new Error('Metadata novel tidak valid.');
+  }
+  const characters = Array.isArray(raw.characters) ? raw.characters.filter(c => c && typeof c.id === 'string' && typeof c.name === 'string') as Character[] : [];
+  const relationships = Array.isArray(raw.relationships) ? raw.relationships.filter(r => r && characters.some(c => c.id === r.fromId) && characters.some(c => c.id === r.toId)) as Relationship[] : [];
+  const world = raw.world && typeof raw.world === 'object' && !Array.isArray(raw.world) ? Object.fromEntries(Object.entries(raw.world).filter(([,v]) => typeof v === 'string')) as Record<string,string> : {};
+  const positions = raw.mindmapPositions && typeof raw.mindmapPositions === 'object' ? Object.fromEntries(Object.entries(raw.mindmapPositions).filter(([,p]) => p && Number.isFinite(p.x) && Number.isFinite(p.y))) as ProjectSnapshot['mindmapPositions'] : {};
+  const cover = typeof raw.bookCover === 'string' && /^(https?:\/\/|data:image\/(png|jpeg|webp);base64,)/i.test(raw.bookCover) ? raw.bookCover : null;
+  return { version:'4.0', nodes, novelMeta:meta ?? null, characters, world, notes:typeof raw.notes === 'string' ? raw.notes : '', relationships, mindmapPositions:positions, bookCover:cover, writingStyle:typeof raw.writingStyle === 'string' && ['lugas','puitis','kasual','epik','gelap'].includes(raw.writingStyle) ? raw.writingStyle : 'puitis' };
+}
+function legacy<T>(key:string, fallback:T):T {
+  try { const value=localStorage.getItem(key); return value===null ? fallback : JSON.parse(value) as T; } catch { return fallback; }
+}
+export async function captureProject(nodes?:StoryNode[], meta?:NovelMeta|null):Promise<ProjectSnapshot> {
+  return {
+    version:'4.0', nodes:nodes ?? await getNodes(), novelMeta:meta === undefined ? await getNovelMeta() : meta,
+    characters:await getCharacters(), world:await getWorldview(), notes:await getNotes(),
+    relationships:legacy(KEYS.RELATIONSHIPS,await getRelationships()), mindmapPositions:legacy(KEYS.MINDMAP_POSITIONS,await getMindmapPositions()),
+    bookCover:localStorage.getItem(KEYS.BOOK_COVER) ?? await getBookCover(),
+    writingStyle:localStorage.getItem('fictify-writing-style') || 'puitis',
+  };
+}
+export async function restoreProject(input:unknown, before?:ProjectSnapshot) {
+  const p=normalizeProject(input);
+  // Preserve the previous complete project independently before replacing active keys.
+  await set(RECOVERY,before ?? await captureProject());
+  await setMany([
+    [KEYS.NODES,p.nodes],[KEYS.NOVEL_META,p.novelMeta],[KEYS.CHARACTERS,p.characters],
+    [KEYS.WORLDVIEW,p.world],[KEYS.NOTES,p.notes],[KEYS.RELATIONSHIPS,p.relationships],
+    [KEYS.MINDMAP_POSITIONS,p.mindmapPositions],[KEYS.BOOK_COVER,p.bookCover],
+  ]);
+  const mirrors: [string,unknown][] = [[KEYS.NODES,p.nodes],[KEYS.NOVEL_META,p.novelMeta],[KEYS.CHARACTERS,p.characters],[KEYS.WORLDVIEW,p.world],[KEYS.RELATIONSHIPS,p.relationships],[KEYS.MINDMAP_POSITIONS,p.mindmapPositions]];
+  for (const [key,value] of mirrors) { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key,JSON.stringify(value)); } catch { /* IndexedDB remains authoritative */ } }
+  try {
+    localStorage.setItem(KEYS.NOTES,p.notes);
+    if (p.bookCover) localStorage.setItem(KEYS.BOOK_COVER,p.bookCover); else localStorage.removeItem(KEYS.BOOK_COVER);
+    localStorage.setItem('fictify-writing-style',p.writingStyle);
+    localStorage.removeItem('fictify-chapters'); localStorage.removeItem('story-content');
+    localStorage.removeItem('fictify-editor-recovery');
+  } catch { /* storage quota does not invalidate committed backup */ }
+  return p;
+}
+export async function getRecovery() { return get<ProjectSnapshot>(RECOVERY); }
+export async function listWorkspaces():Promise<Workspace[]> { return (await get<Workspace[]>(LIBRARY)) ?? []; }
+export async function switchWorkspace(id:string, current:ProjectSnapshot, newTitle?:string) {
+  const library=await listWorkspaces();
+  const active=activeWorkspaceId();
+  const old=library.find(w=>w.id===active);
+  const saved={id:active,title:old?.title || 'Novel Saya',updatedAt:new Date().toISOString(),snapshot:current};
+  const target=library.find(w=>w.id===id);
+  if (!target && !newTitle) throw new Error('Proyek tidak ditemukan.');
+  const snapshot=target?.snapshot ?? normalizeProject({nodes:[{id:crypto.randomUUID(),title:'Bab 1',type:'chapter',parentId:null,content:''}]});
+  const next=[saved,...library.filter(w=>w.id!==active && w.id!==id),{id,title:target?.title || newTitle || 'Novel',updatedAt:new Date().toISOString(),snapshot}];
+  // Archive the current novel before switching. If restoration fails, the old archive remains recoverable.
+  await set(LIBRARY,next);
+  await restoreProject(snapshot,current);
+  localStorage.setItem(ACTIVE,id);
+}
+export async function renameWorkspace(id:string,title:string,current:ProjectSnapshot) {
+  const rows=await listWorkspaces(); const old=rows.find(w=>w.id===id);
+  await set(LIBRARY,[{id,title,updatedAt:new Date().toISOString(),snapshot:old?.snapshot ?? current},...rows.filter(w=>w.id!==id)]);
+}
+export async function removeWorkspace(id:string) {
+  if (id===activeWorkspaceId()) throw new Error('Tidak dapat menghapus proyek aktif.');
+  await set(LIBRARY,(await listWorkspaces()).filter(w=>w.id!==id));
+}
+export async function clearRecovery() { await del(RECOVERY); }
+export function downloadProject(p:ProjectSnapshot, name='Novel_Fictify.fictify') {
+  const url=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));
+  const a=document.createElement('a'); a.href=url; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
+export type LocalRevision = { id:string; timestamp:string; note:string; snapshot:ProjectSnapshot };
+const revisionKey = () => 'fictify-local-revisions-' + activeWorkspaceId();
+export async function listLocalRevisions():Promise<LocalRevision[]> {
+  return (await get<LocalRevision[]>(revisionKey())) ?? [];
+}
+export async function saveLocalRevision(snapshot:ProjectSnapshot,note='Manual') {
+  const key=revisionKey();
+  await update<LocalRevision[]>(key, old=>{
+    const rows=old ?? [];
+    if (rows[0] && JSON.stringify(rows[0].snapshot)===JSON.stringify(snapshot)) return rows;
+    return [{id:crypto.randomUUID(),timestamp:new Date().toISOString(),note,snapshot},...rows].slice(0,10);
+  });
+}
+export async function listLegacyRevisions():Promise<LocalRevision[]> {
+  const found:LocalRevision[]=[];
+  for (const key of await keys()) {
+    if (typeof key!=='string'||!key.startsWith('gemini-cloud-revisions-')) continue;
+    const rows=await get<{id:string;timestamp:string;note:string;data:string}[]>(key);
+    for (const row of rows ?? []) {
+      try { found.push({id:key+':'+row.id,timestamp:row.timestamp,note:row.note,snapshot:normalizeProject(JSON.parse(row.data))}); } catch { /* skip unreadable legacy snapshot */ }
+    }
+  }
+  return found;
+}

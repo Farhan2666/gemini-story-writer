@@ -5,6 +5,7 @@ export interface StoryNode {
   parentId: string | null;
   content?: string;
   isExpanded?: boolean;
+  outlineIndex?: number;
 }
 
 export interface ChapterMeta {
@@ -38,6 +39,7 @@ export interface NovelMeta {
   chapterSummaries: Record<string, string>;
   isComplete: boolean;
   loreState: NovelLoreState;
+  memoryStale?: boolean;
 }
 
 export interface Character {

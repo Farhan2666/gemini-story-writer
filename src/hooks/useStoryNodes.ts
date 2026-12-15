@@ -1,3 +1,4 @@
+import { canMove } from '../utils/project';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { StoryNode, NovelMeta } from '../types';
 import {
@@ -35,7 +36,15 @@ export function useStoryNodes(): UseStoryNodesReturn {
     let cancelled = false;
     (async () => {
       await migrateFromLocalStorage();
-      const savedNodes = await getNodes();
+      let savedNodes = await getNodes();
+      try {
+        const journal = JSON.parse(localStorage.getItem('fictify-editor-recovery') || 'null');
+        if (journal && typeof journal.content === 'string' && savedNodes.some(n => n.id === journal.id)) {
+          savedNodes = savedNodes.map(n => n.id === journal.id ? {...n,content:journal.content} : n);
+          await persistNodes(savedNodes);
+          localStorage.removeItem('fictify-editor-recovery');
+        }
+      } catch { /* preserve stored manuscript */ }
       if (cancelled) return;
       if (savedNodes.length > 0) {
         setNodes(savedNodes);
@@ -66,18 +75,27 @@ export function useStoryNodes(): UseStoryNodesReturn {
           if (oldContent) {
             const migrated: StoryNode[] = [{ id: 'ch-1', title: 'Bab 1', type: 'chapter' as const, parentId: null, content: oldContent }];
             setNodes(migrated);
-            persistNodes(migrated);
+            setActiveChapterId(migrated[0].id);
+            await persistNodes(migrated);
+          } else {
+            const chapter: StoryNode = { id:'ch-'+crypto.randomUUID(),title:'Bab 1',type:'chapter',parentId:null,content:'' };
+            setNodes([chapter]);setActiveChapterId(chapter.id);await persistNodes([chapter]);
           }
         }
       }
-      setIsLoaded(true);
-    })();
+      if (!cancelled) setIsLoaded(true);
+    })().catch(() => { if (!cancelled) window.dispatchEvent(new Event('fictify-save-error')); });
     return () => { cancelled = true; };
   }, []);
 
   useEffect(() => {
     if (isLoaded) {
-      persistNodes(nodes);
+      void persistNodes(nodes).then(() => {
+        try {
+          const journal = JSON.parse(localStorage.getItem('fictify-editor-recovery') || 'null');
+          if (journal && nodes.some(n => n.id === journal.id && n.content === journal.content)) localStorage.removeItem('fictify-editor-recovery');
+        } catch { /* best-effort journal */ }
+      }).catch(() => window.dispatchEvent(new Event('fictify-save-error')));
     }
   }, [nodes, isLoaded]);
 
@@ -86,23 +104,17 @@ export function useStoryNodes(): UseStoryNodesReturn {
   }, []);
 
   const saveCurrentToNodes = useCallback((editorContent: string): StoryNode[] => {
-    let updated: StoryNode[] = [];
-    setNodes(prev => {
-      updated = prev.map(n =>
-        n.id === activeChapterId ? { ...n, content: editorContent } : n
-      );
-      return updated;
-    });
+    const updated = nodesRef.current.map(n => n.id === activeChapterId ? {...n,content:editorContent} : n);
+    setNodes(updated);
     return updated;
   }, [activeChapterId]);
 
   const addChapter = useCallback((parentId: string | null = null) => {
-    let newId: string | null = null;
+    const newId = 'ch-' + crypto.randomUUID();
     setNodes(prev => {
       const chapterCount = prev.filter(n => n.type === 'chapter').length;
-      newId = `ch-${Date.now()}`;
       const newChapter: StoryNode = {
-        id: newId!,
+        id: newId,
         title: `Bab ${chapterCount + 1}: Bab Baru`,
         type: 'chapter',
         parentId,
@@ -184,6 +196,8 @@ export function useStoryNodes(): UseStoryNodesReturn {
         ...novelMeta,
         generatedBabCount: remainingGenChapters,
         chapterSummaries,
+        memoryStale: true,
+        loreState: {unresolved_mysteries:[],character_status:[],recent_events_summary:''},
         isComplete: remainingGenChapters >= novelMeta.targetBabCount,
       };
       saveNovelMeta(updatedMeta);
@@ -199,8 +213,7 @@ export function useStoryNodes(): UseStoryNodesReturn {
   }, []);
 
   const moveNode = useCallback((id: string, targetParentId: string | null) => {
-    if (id === targetParentId) return;
-    setNodes(prev => prev.map(n => n.id === id ? { ...n, parentId: targetParentId } : n));
+    setNodes(prev => canMove(prev,id,targetParentId) ? prev.map(n => n.id === id ? {...n,parentId:targetParentId} : n) : prev);
   }, []);
 
   const sortChapters = useCallback((a: StoryNode, b: StoryNode) => {

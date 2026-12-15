@@ -1,4 +1,5 @@
 import { generateAIContent, sanitizeJSONResponse } from './ai';
+import { plainText } from './project';
 
 // ─── Writing Style ───────────────────────────────────────────────────────────
 
@@ -109,7 +110,7 @@ export async function generatePlotOutline(premise: string, targetBabCount: numbe
   const systemPrompt = `You are a master narrative designer. Generate a plot outline for a novel. You must output a valid JSON object where each key represents a chapter (e.g., 'chapter_1') and the value matches this exact interface: { title: string, chapter_type: 'Action/Scene' | 'Reaction/Sequel', story_beat: string, goal: string, ending: string }. 
 STRICT RULES:
 1. Map out the story beats logically across the total requested chapters (e.g., Setup, Inciting Incident, Midpoint, Climax, Resolution).
-2. Strictly alternate the 'chapter_type' between 'Action/Scene' (must end in a disaster or complication) and 'Reaction/Sequel' (must end in a new decision or goal).
+2. Choose the chapter type according to narrative needs. Vary pacing organically; do not force alternating chapter types or artificial cliffhangers.
 3. Generate exactly ${targetBabCount} chapters.
 4. CRITICAL RULE: You MUST detect the language of the user's provided PREMISE and write all creative content (titles, story beats, goals, and endings) in that EXACT SAME LANGUAGE. However, you MUST keep the JSON keys strictly in English (title, chapter_type, story_beat, goal, ending).`;
 
@@ -162,18 +163,8 @@ STRICT RULES:
     throw new Error("Format balasan AI tidak sesuai: bukan array atau object.");
   }
 
-  if (entries.length !== targetBabCount) {
-    // Pad or trim to match target
-    while (entries.length < targetBabCount) {
-      const i = entries.length;
-      entries.push({
-        title: `Bab ${i + 1}: [Lanjutan]`,
-        chapter_type: i % 2 === 0 ? "Action/Scene" : "Reaction/Sequel",
-        story_beat: "Rising Action",
-        goal: "Melanjutkan perjuangan karakter.",
-        ending: i % 2 === 0 ? "Disaster — komplikasi tak terduga menggagalkan rencana." : "Decision — karakter mengambil keputusan baru.",
-      });
-    }
+  if (entries.length !== targetBabCount || entries.some(e => typeof e.title !== 'string' || typeof e.goal !== 'string' || !e.goal.trim() || typeof e.ending !== 'string' || !e.ending.trim())) {
+    throw new Error('Outline AI belum lengkap. Coba jumlah bab lebih kecil atau model lain.');
   }
 
   return entries;
@@ -186,22 +177,9 @@ export async function generateChapter(
   novelLoreState: NovelLoreState,
   previousChapterContent?: string,
   writingStyle: WritingStyle = 'puitis',
+  memory = '',
 ): Promise<string> {
-  let previousChapterText = '';
-  if (previousChapterContent) {
-    try {
-      const div = document.createElement('div');
-      div.innerHTML = previousChapterContent;
-      const plainText = div.innerText || div.textContent || '';
-      const cleanText = plainText.replace(/Mulai ceritamu di sini\.\.\./g, '').trim();
-      if (cleanText.length > 10) {
-        previousChapterText = cleanText.length > 4000
-          ? cleanText.slice(0, cleanText.lastIndexOf('\n', 4000)) + `\n[... ${cleanText.length - 4000} karakter terpotong ...]`
-          : cleanText;
-      }
-    } catch { /* silent */ }
-  }
-
+  const previousChapterText = plainText(previousChapterContent || '').slice(-12000);
   const systemPrompt = `You are an expert novelist. Write the next chapter of the story.
 [CHAPTER METADATA]:
 - Title: ${chapterMeta.title}
@@ -210,6 +188,11 @@ export async function generateChapter(
 - Goal: ${chapterMeta.goal}
 - Ending: ${chapterMeta.ending}
 
+[CANONICAL CHARACTER AND WORLD FACTS]:
+${buildCharacterContext().slice(0,18000)}
+${buildWorldContext().slice(0,12000)}
+[STORY MEMORY]:
+${memory.slice(-28000)}
 [CURRENT WORLD LORE]:
 - Recent Events: ${novelLoreState.recent_events_summary}
 - Character Status: ${JSON.stringify(novelLoreState.character_status)}
@@ -218,7 +201,7 @@ export async function generateChapter(
 STRICT RULES:
 1. Pacing: If Type is 'Reaction/Sequel', prioritize internal monologue, worldbuilding, and planning. If 'Action/Scene', prioritize physical conflict and stakes.
 2. Causality: Events MUST follow a 'Therefore' or 'But' logic derived directly from the 'Recent Events'. NEVER use episodic 'And then' transitions.
-3. Show, Don't Tell: Prohibit emotional labels (e.g., angry, sad). Dramatize through physical reactions and micro-expressions. Include at least three sensory details (sight, sound, smell/touch) per scene.
+3. Show, Don't Tell: Prefer concrete actions and emotional nuance rather than mechanically banning emotional words. Dramatize through physical reactions and micro-expressions. Include at least three sensory details (sight, sound, smell/touch) per scene.
 4. Continuity (Chekhov's Gun): Strictly adhere to the 'Character Status'. Do not invent new inventory items, change locations randomly, or heal injuries unless explicitly written in the scene.
 Write ONLY the story content.
 
@@ -292,13 +275,13 @@ STRICT RULES:
 
   try {
     const parsed = JSON.parse(cleaned);
+    if (!parsed || !Array.isArray(parsed.unresolved_mysteries) || !parsed.unresolved_mysteries.every((x: unknown) => typeof x === 'string') || !Array.isArray(parsed.character_status) || !parsed.character_status.every((x: CharacterStatus) => x && typeof x.name === 'string' && typeof x.health === 'string' && typeof x.current_location === 'string' && Array.isArray(x.inventory) && x.inventory.every(i => typeof i === 'string')) || typeof parsed.recent_events_summary !== 'string') throw new Error('Lore AI tidak valid.');
     return {
       unresolved_mysteries: Array.isArray(parsed.unresolved_mysteries) ? parsed.unresolved_mysteries : prev.unresolved_mysteries,
       character_status: Array.isArray(parsed.character_status) ? parsed.character_status : prev.character_status,
       recent_events_summary: typeof parsed.recent_events_summary === 'string' ? parsed.recent_events_summary : prev.recent_events_summary,
     };
   } catch {
-    // Fallback: return previous state unchanged
-    return prev;
+    throw new Error('Pembaruan lore gagal divalidasi. Naskah tidak diubah.');
   }
 }

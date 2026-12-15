@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { getBookCover, setBookCover } from '../utils/storage';
 import { Image as ImageIcon, Download, Loader2, Sparkles, Upload, Trash2 } from 'lucide-react';
 
 export default function CoverGenerator() {
@@ -9,10 +10,7 @@ export default function CoverGenerator() {
 
   // Muat sampul yang tersimpan saat komponen dimuat
   useEffect(() => {
-    const savedCover = localStorage.getItem('fictify-book-cover');
-    if (savedCover) {
-      setImageUrl(savedCover);
-    }
+    void getBookCover().then(cover => setImageUrl(cover || localStorage.getItem('fictify-book-cover'))).catch(()=>setImageUrl(localStorage.getItem('fictify-book-cover')));
   }, []);
 
   const generateCover = () => {
@@ -26,7 +24,7 @@ export default function CoverGenerator() {
     const img = new Image();
     img.onload = () => {
       setImageUrl(url);
-      localStorage.setItem('fictify-book-cover', url);
+      void setBookCover(url).then(()=>localStorage.removeItem('fictify-book-cover')).catch(()=>alert('Sampul belum tersimpan. Unduh gambar untuk cadangan.'));
       setIsLoading(false);
     };
     img.onerror = () => {
@@ -56,7 +54,7 @@ export default function CoverGenerator() {
     reader.onloadend = () => {
       const base64String = reader.result as string;
       setImageUrl(base64String);
-      localStorage.setItem('fictify-book-cover', base64String);
+      void setBookCover(base64String).then(()=>localStorage.removeItem('fictify-book-cover')).catch(()=>alert('Sampul belum tersimpan. Unduh gambar untuk cadangan.'));
     };
     reader.readAsDataURL(file);
   };
@@ -65,6 +63,7 @@ export default function CoverGenerator() {
     if (confirm('Apakah Anda yakin ingin menghapus sampul buku ini?')) {
       setImageUrl(null);
       localStorage.removeItem('fictify-book-cover');
+      void setBookCover(null).catch(()=>alert('Gagal menghapus sampul tersimpan.'));
     }
   };
 
