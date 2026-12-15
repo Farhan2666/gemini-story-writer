@@ -37,3 +37,7 @@ User requests original direct writing behaviour. Baseline a936d07 examined; pres
 
 ## CI dependency isolation
 Classic-writing candidate 515da8c: Vercel preview READY; TypeScript/Vite build passed. GitHub run 49574123976 failed before browser tests: installing Playwright in app root triggered npm re-resolution and ETARGET for @babel/helpers@^7.29.20. Isolate the pinned Playwright installation in runner temp, preserving the successful app lockfile installation. Token hotfix a24a463 confirmed Vercel production READY. No production promotion of classic workflow until browser verification.
+
+
+## Read-aloud restoration
+User requests the old voice reading feature to work again. Old and current App used one full-chapter SpeechSynthesisUtterance, hardcoded id-ID, no error handler, no navigation cleanup. Replace only that control with short sequential chunks, available voice selection (Indonesian preferred), speed, play/stop, error and silent-start handling, and cancellation on chapter/view change. Uses browser/device speech engine; no AI API credit. Added mock browser checks for all text, chunk limits, language preference, stop/error recovery, unchanged manuscript. Classic-writing branch remains pending CI; real device audio not verified. Streaming proposal not implemented in this batch.

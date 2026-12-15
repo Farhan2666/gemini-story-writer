@@ -12,6 +12,17 @@ try{
   await ready();
   browser=await chromium.launch({headless:true});
   const context=await browser.newContext({viewport:{width:1440,height:900},acceptDownloads:true});
+  await context.addInitScript(()=>{
+    let current=null;
+    const spoken=[];
+    const voices=[{name:'Test Indonesia',lang:'id-ID',voiceURI:'test-id',default:false,localService:true},{name:'Test English',lang:'en-US',voiceURI:'test-en',default:true,localService:true}];
+    class MockUtterance{constructor(text){this.text=text;}}
+    const synth=new EventTarget();
+    Object.assign(synth,{paused:false,getVoices:()=>voices,resume:()=>{},speak:u=>{current=u;spoken.push({text:u.text,lang:u.lang,rate:u.rate});u.onstart?.();},cancel:()=>{const old=current;current=null;old?.onerror?.({error:'canceled'});}});
+    Object.defineProperty(window,'speechSynthesis',{configurable:true,value:synth});
+    Object.defineProperty(window,'SpeechSynthesisUtterance',{configurable:true,value:MockUtterance});
+    window.__speechMock={spoken,finish:()=>{const old=current;current=null;old?.onend?.();},fail:()=>{current?.onerror?.({error:'voice-unavailable'});}};
+  });
   const page=await context.newPage();
   const errors=[];
   page.on('pageerror',e=>errors.push(e.message));
@@ -34,6 +45,27 @@ try{
   await editor.waitFor();
   assert.match(await editor.innerText(),/Naskah awal dari novel pertama/);
   console.log('PASS: first launch, autosave and reload');
+  const longRead=Array.from({length:12},(_,i)=>'Kalimat '+(i+1)+': Raka membaca catatan lama di kamar yang sunyi dan mendengar langkah kaki di luar pintu.').join(' ');
+  await editor.fill(longRead);
+  await page.getByRole('button',{name:'Bacakan cerita',exact:true}).click();
+  await page.getByRole('button',{name:'Hentikan bacaan',exact:true}).waitFor();
+  await page.evaluate(()=>{for(let i=0;i<30;i++)window.__speechMock.finish();});
+  await page.getByRole('button',{name:'Bacakan cerita',exact:true}).waitFor();
+  const utterances=await page.evaluate(()=>window.__speechMock.spoken);
+  assert.ok(utterances.length>1);
+  assert.ok(utterances.every(u=>u.text.length<=220&&u.lang==='id-ID'&&u.rate===1));
+  assert.equal(utterances.map(u=>u.text).join(' '),longRead);
+  await page.getByRole('button',{name:'Bacakan cerita',exact:true}).click();
+  await page.getByRole('button',{name:'Hentikan bacaan',exact:true}).click();
+  await page.getByRole('button',{name:'Bacakan cerita',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Bacakan cerita',exact:true}).click();
+  await page.evaluate(()=>window.__speechMock.fail());
+  await page.getByRole('button',{name:'Bacakan cerita',exact:true}).waitFor();
+  await page.getByText(/Suara tidak tersedia. Pilih suara lain/).waitFor();
+  assert.equal(await editor.innerText(),longRead);
+  await editor.fill('Naskah awal dari novel pertama.');
+  await waitForDraft('Naskah awal dari novel pertama.');
+  console.log('PASS: read-aloud chunks, Indonesian voice preference, stop/error recovery and unchanged manuscript (mock speech engine)');
   await page.getByRole('button',{name:'Timeline & Kontinuitas',exact:true}).click();
   await page.getByRole('heading',{name:'Timeline & Continuity'}).waitFor();
   await page.getByRole('textbox',{name:'Waktu dalam cerita'}).fill('Hari pertama');

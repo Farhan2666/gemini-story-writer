@@ -18,7 +18,6 @@ export function useUISettings() {
   const [isExportOpen, setIsExportOpen] = useState(false);
   const [isStatsOpen, setIsStatsOpen] = useState(false);
   const [isApiSettingsOpen, setIsApiSettingsOpen] = useState(false);
-  const [isSpeaking, setIsSpeaking] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [writingStyle, setWritingStyle] = useState<WritingStyle>(() => {
     const saved = localStorage.getItem('fictify-writing-style');
@@ -101,8 +100,6 @@ export function useUISettings() {
     setIsStatsOpen,
     isApiSettingsOpen,
     setIsApiSettingsOpen,
-    isSpeaking,
-    setIsSpeaking,
     lastSaved,
     setLastSaved,
     applyDarkModeOnMount,

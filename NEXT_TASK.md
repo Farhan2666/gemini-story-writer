@@ -1,3 +1,4 @@
 # Next tasks
-- Verify new isolated browser test runner and classic direct-writing regressions, merge after successful checks, confirm Vercel production.
-- No additional architecture changes; preserve familiar workflow and data safety.
+- Verify read-aloud and classic direct-writing browser regressions, then release to production if green.
+- Test actual Indonesian voice on Android/desktop. Device voice availability is external.
+- Implement real streaming as a separate targeted change once current release is stable.

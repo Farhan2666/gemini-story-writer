@@ -6,13 +6,14 @@ import Placeholder from '@tiptap/extension-placeholder';
 import { 
   Globe, Users, Save, Loader2, Plus, Download, FileText, Pencil, 
   Trash2, MessageSquare, PenTool, DatabaseBackup, Upload, Wand2, 
-  Maximize2, Minimize2, Volume2, Target, Image as ImageIcon,
+  Maximize2, Minimize2, Target, Image as ImageIcon,
   Folder, FolderOpen, Network, UserCheck, Cpu, Feather,
   Sun, Moon, BarChart3, CheckCircle2, BookOpen
 } from 'lucide-react';
 
 import AIPanel from './components/AIPanel';
 import EditorToolbar from './components/EditorToolbar';
+import ReadAloud from './components/ReadAloud';
 import NarrativePanel from './components/NarrativePanel';
 import ContinuationPanel from './components/ContinuationPanel';
 import { chapterProse } from './utils/canonicalMemory';
@@ -204,22 +205,6 @@ export default function App() {
     catch { ui.showToast('File proyek tidak valid.'); }
   };
 
-  const handleSpeak = () => {
-    if (!editor) return;
-    if (ui.isSpeaking) {
-      window.speechSynthesis.cancel();
-      ui.setIsSpeaking(false);
-      return;
-    }
-    const text = editor.getText();
-    if (!text) return;
-    
-    const utterance = new SpeechSynthesisUtterance(text);
-    utterance.lang = 'id-ID';
-    utterance.onend = () => ui.setIsSpeaking(false);
-    window.speechSynthesis.speak(utterance);
-    ui.setIsSpeaking(true);
-  };
 
   // Add chapter wrapper that saves editor first
   const addChapterWithSave = (parentId: string | null = null) => {
@@ -621,13 +606,7 @@ export default function App() {
             </div>
             <div className="flex flex-wrap items-center gap-1.5 lg:gap-3">
               {ui.activeTab === 'chapter' && (
-                <button 
-                  onClick={handleSpeak}
-                  className={`flex items-center justify-center p-1.5 rounded-full transition-colors ${ui.isSpeaking ? 'bg-blue-500 text-white animate-pulse' : 'text-gray-400 hover:text-blue-400 hover:bg-blue-900/30'}`}
-                  title="Bacakan Cerita (Text-to-Speech)" aria-label="Bacakan cerita"
-                >
-                  <Volume2 className="w-4 h-4" />
-                </button>
+                <ReadAloud key={nodesHook.activeChapterId} getText={()=>editor?.getText({blockSeparator:'\n\n'})||''} onNotify={ui.showToast}/>
               )}
               {ui.activeTab === 'chapter' && (
                 <button 
