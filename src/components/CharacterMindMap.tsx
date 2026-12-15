@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Network, Plus, Trash2, RefreshCw, HelpCircle, Users } from 'lucide-react';
 
 import type { Character, Relationship } from '../types';
+import { getCharacters,getRelationships,getMindmapPositions,setRelationships as persistRelationships,setMindmapPositions as persistPositions } from '../utils/storage';
 
 const RELATION_TYPES = [
   { label: '🔥 Rival/Pesaing', value: 'Rival', color: '#f59e0b' },
@@ -28,29 +29,13 @@ export default function CharacterMindMap() {
   const dragOffset = useRef({ x: 0, y: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
 
-  // Load Characters & Relationships
-  useEffect(() => {
-    const savedChars = localStorage.getItem('fictify-characters');
-    if (savedChars) {
-      try {
-        setCharacters(JSON.parse(savedChars));
-      } catch (e) {}
-    }
-
-    const savedRels = localStorage.getItem('fictify-relationships');
-    if (savedRels) {
-      try {
-        setRelationships(JSON.parse(savedRels));
-      } catch (e) {}
-    }
-
-    const savedPos = localStorage.getItem('fictify-mindmap-positions');
-    if (savedPos) {
-      try {
-        setPositions(JSON.parse(savedPos));
-      } catch (e) {}
-    }
-  }, []);
+  useEffect(()=>{
+    let cancelled=false;
+    void Promise.all([getCharacters(),getRelationships(),getMindmapPositions()]).then(([chars,rels,pos])=>{
+      if(!cancelled){setCharacters(chars);setRelationships(rels);setPositions(pos);}
+    }).catch(()=>window.dispatchEvent(new Event('fictify-save-error')));
+    return()=>{cancelled=true;};
+  },[]);
 
   // Compute Circular Layout if positions are missing
   useEffect(() => {
@@ -73,13 +58,13 @@ export default function CharacterMindMap() {
 
     if (updated) {
       setPositions(newPositions);
-      localStorage.setItem('fictify-mindmap-positions', JSON.stringify(newPositions));
+      void persistPositions(newPositions).catch(()=>window.dispatchEvent(new Event('fictify-save-error')));
     }
   }, [characters, positions]);
 
   const saveRelationships = (newRels: Relationship[]) => {
     setRelationships(newRels);
-    localStorage.setItem('fictify-relationships', JSON.stringify(newRels));
+    void persistRelationships(newRels).catch(()=>window.dispatchEvent(new Event('fictify-save-error')));
   };
 
   const handleAddRelationship = () => {
@@ -158,7 +143,7 @@ export default function CharacterMindMap() {
   const handleMouseUp = () => {
     if (draggedId) {
       setDraggedId(null);
-      localStorage.setItem('fictify-mindmap-positions', JSON.stringify(positions));
+      void persistPositions(positions).catch(()=>window.dispatchEvent(new Event('fictify-save-error')));
     }
   };
 
@@ -173,7 +158,7 @@ export default function CharacterMindMap() {
         };
       });
       setPositions(newPositions);
-      localStorage.setItem('fictify-mindmap-positions', JSON.stringify(newPositions));
+      void persistPositions(newPositions).catch(()=>window.dispatchEvent(new Event('fictify-save-error')));
     }
   };
 

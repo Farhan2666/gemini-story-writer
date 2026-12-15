@@ -5,6 +5,7 @@ import { buildCharacterContext, buildWorldContext, WRITING_STYLE_PROMPTS } from 
 import type { WritingStyle } from '../utils/novelGenerator';
 import { useRef, useEffect, useState } from 'react';
 import { escapeHTML } from '../utils/project';
+import { getNovelMeta } from '../utils/storage';
 
 interface AIPanelProps {
   editor: Editor | null;
@@ -24,6 +25,7 @@ export default function AIPanel({
   writingStyle
 }: AIPanelProps) {
 
+  const [notice,setNotice]=useState('');
   const [proposal, setProposal] = useState<{text:string; original:string; mode:string} | null>(null);
   const isMounted = useRef(true);
 
@@ -47,11 +49,10 @@ export default function AIPanel({
     return '';
   };
 
-  const buildNovelMetaContext = (): string => {
+  const buildNovelMetaContext = async (): Promise<string> => {
     try {
-      const saved = localStorage.getItem('fictify-novel-meta');
-      if (!saved) return '';
-      const meta = JSON.parse(saved);
+      const meta = await getNovelMeta();
+      if (!meta) return '';
       let result = '';
 
       result += `PLOT UTAMA NOVEL (${meta.plotInduk.length} bab):\n`;
@@ -75,15 +76,17 @@ export default function AIPanel({
   };
 
   const generateAI = async (promptType: string) => {
-    if (!editor) return;
+    if (!editor || isGenerating) return;
 
     const original = editor.getHTML();
     setProposal(null);
+    setNotice('');
     setIsGenerating(true);
     try {
-      const characterContext = buildCharacterContext();
-      const worldContext = buildWorldContext();
+      const characterContext = await buildCharacterContext();
+      const worldContext = await buildWorldContext();
       const currentText = editor.getText();
+      if (promptType==='improve' && currentText.length>30000) throw new Error('Bab terlalu panjang untuk satu revisi aman. Pilih bab yang lebih pendek.');
       const chapterSummary = getChapterSummary();
 
       // Prepare previous chapter text (8000 chars max)
@@ -115,7 +118,7 @@ export default function AIPanel({
       }
 
       if (promptType === 'continue') {
-        const novelMetaContext = buildNovelMetaContext();
+        const novelMetaContext = (await buildNovelMetaContext()).slice(-24000);
 
         const styleInstruction = WRITING_STYLE_PROMPTS[writingStyle];
         const styleRule = writingStyle === 'puitis'
@@ -177,7 +180,7 @@ ATURAN PERBAIKAN:
 
         if (isMounted.current) setProposal({text:aiResult,original,mode:'improve'});
       } else if (promptType === 'idea') {
-        const novelMetaContext = buildNovelMetaContext();
+        const novelMetaContext = (await buildNovelMetaContext()).slice(-24000);
         const systemPrompt = `Anda adalah seorang kreator cerita yang jenius dan out-of-the-box. Berdasarkan konteks dunia, karakter, dan cerita yang ada, berikan 3 ide konflik atau plot twist orisinal yang mengejutkan dan tidak klise.
 
 ${worldContext ? `${worldContext}\n` : ''}${characterContext}
@@ -195,21 +198,21 @@ LANGUAGE RULE: Provide your ideas in the EXACT SAME LANGUAGE as the provided sto
       }
     } catch (error: any) {
       console.error(error);
-      alert('Terjadi kesalahan saat memanggil AI: ' + error.message);
+      setNotice(error.message || 'Permintaan AI gagal.');
     } finally {
       setIsGenerating(false);
     }
   };
 
   const applyProposal = () => {
-    if (!editor || !proposal || editor.getHTML() !== proposal.original) { alert('Naskah berubah. Buat saran baru agar tidak menimpa tulisan.'); return; }
+    if (!editor || !proposal || editor.getHTML() !== proposal.original) { setNotice('Naskah berubah. Buat saran baru agar tidak menimpa tulisan.'); return; }
     const html = proposal.text.split(/\n+/).filter(p=>p.trim()).map(p=>'<p>'+escapeHTML(p)+'</p>').join('');
-    if (proposal.mode === 'improve') editor.commands.setContent(html);
+    if (proposal.mode === 'improve') { if (!confirm('Ganti isi bab dengan hasil revisi? Gunakan Undo bila perlu.')) return; editor.commands.setContent(html); }
     else editor.chain().focus('end').insertContent(html).run();
     setProposal(null);
   };
   return (
-    <div className="w-72 bg-gray-950 border-l border-gray-800 p-4 flex flex-col">
+    <div className="w-full min-h-0 overflow-y-auto bg-gray-950 border-l border-gray-800 p-4 flex flex-col">
       <div className="flex items-center gap-2 mb-6 text-purple-400">
         <Wand2 className="w-5 h-5" />
         <h3 className="font-semibold tracking-wide">Asisten AI</h3>
@@ -245,6 +248,7 @@ LANGUAGE RULE: Provide your ideas in the EXACT SAME LANGUAGE as the provided sto
       <div className="mt-8 p-4 bg-gray-900 rounded-lg border border-gray-800 text-sm text-gray-400 leading-relaxed">
         <p>💡 <b>Kecerdasan Konteks:</b> Saat Anda menekan "Lanjutkan Cerita", AI akan diam-diam membaca profil karakter dan aturan dunia Anda terlebih dahulu!</p>
       </div>
+      {notice && <p role="alert" className="mt-3 text-xs text-amber-300">{notice}</p>}
       {proposal && <section className="mt-4 rounded-xl border border-purple-500/30 p-3 space-y-3">
         <h3 className="font-semibold text-sm">Pratinjau saran AI</h3>
         <p className="whitespace-pre-wrap text-sm max-h-64 overflow-y-auto">{proposal.text}</p>

@@ -8,7 +8,7 @@ import {
   emptyLoreState,
 } from '../utils/novelGenerator';
 import type { WritingStyle } from '../utils/novelGenerator';
-import { getNovelMeta as getMetaFromDB, setNovelMeta as persistMeta } from '../utils/storage';
+import { getNovelMeta as getMetaFromDB, setNovelMeta as persistMeta, persistManuscript } from '../utils/storage';
 import type { Editor } from '@tiptap/react';
 
 interface UseNovelMetaReturn {
@@ -26,7 +26,7 @@ interface UseNovelMetaReturn {
     activeChapterId: string,
     setNodes: React.Dispatch<React.SetStateAction<StoryNode[]>>,
     setActiveChapterId: (id: string) => void,
-    setActiveTab: (tab: 'world' | 'character' | 'chapter' | 'chat' | 'notes' | 'outliner' | 'cover' | 'cloud' | 'mindmap') => void,
+    setActiveTab: (tab: 'world' | 'character' | 'chapter' | 'chat' | 'notes' | 'outliner' | 'cover' | 'cloud' | 'mindmap' | 'continuity') => void,
     showToast: (msg: string) => void,
   ) => void;
   generateNextChapter: (
@@ -44,29 +44,20 @@ interface UseNovelMetaReturn {
 export function useNovelMeta(): UseNovelMetaReturn {
   const [novelMeta, setNovelMeta] = useState<NovelMeta | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
-  const saveTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const metaRef = useRef<NovelMeta | null>(null);
   const generationLock = useRef(false);
 
-  const saveNovelMeta = useCallback((meta: NovelMeta | null) => {
-    setNovelMeta(meta);
-    if (saveTimeoutRef.current) clearTimeout(saveTimeoutRef.current);
-    saveTimeoutRef.current = setTimeout(() => {
-      void persistMeta(meta).catch(() => window.dispatchEvent(new Event('fictify-save-error')));
-    }, 100);
-    if (meta) {
-      localStorage.setItem('fictify-novel-meta', JSON.stringify(meta));
-    } else {
-      localStorage.removeItem('fictify-novel-meta');
-    }
-  }, []);
-
+  const updateMemoryState = useCallback((meta:NovelMeta|null) => {
+    metaRef.current=meta;setNovelMeta(meta);
+    try { if(meta)localStorage.setItem('fictify-novel-meta',JSON.stringify(meta));else localStorage.removeItem('fictify-novel-meta'); } catch { /* canonical IndexedDB */ }
+  },[]);
+  const saveNovelMeta = useCallback((meta:NovelMeta|null) => {
+    updateMemoryState(meta);
+    void persistMeta(meta).catch(()=>window.dispatchEvent(new Event('fictify-save-error')));
+  },[updateMemoryState]);
   const loadNovelMeta = useCallback(async () => {
-    const meta = await getMetaFromDB();
-    if (meta) {
-      setNovelMeta(meta);
-      localStorage.setItem('fictify-novel-meta', JSON.stringify(meta));
-    }
-  }, []);
+    try {updateMemoryState(await getMetaFromDB());}catch{window.dispatchEvent(new Event('fictify-save-error'));}
+  },[updateMemoryState]);
 
   const handlePlotGenerated = useCallback((
     premise: string,
@@ -76,7 +67,7 @@ export function useNovelMeta(): UseNovelMetaReturn {
     activeChapterId: string,
     setNodes: React.Dispatch<React.SetStateAction<StoryNode[]>>,
     setActiveChapterId: (id: string) => void,
-    setActiveTab: (tab: 'world' | 'character' | 'chapter' | 'chat' | 'notes' | 'outliner' | 'cover' | 'cloud' | 'mindmap') => void,
+    setActiveTab: (tab: 'world' | 'character' | 'chapter' | 'chat' | 'notes' | 'outliner' | 'cover' | 'cloud' | 'mindmap' | 'continuity') => void,
     showToast: (msg: string) => void,
   ) => {
     if (!plotInduk.length || generationLock.current) return;
@@ -89,7 +80,9 @@ export function useNovelMeta(): UseNovelMetaReturn {
       };
     });
 
+    const outlineId=crypto.randomUUID();
     const meta: NovelMeta = {
+      outlineId,
       premise,
       targetBabCount: numberedPlotInduk.length,
       plotInduk: numberedPlotInduk,
@@ -98,8 +91,6 @@ export function useNovelMeta(): UseNovelMetaReturn {
       isComplete: false,
       loreState: emptyLoreState(),
     };
-    saveNovelMeta(meta);
-
     const firstPlot = numberedPlotInduk[0];
     const newId = `ch-gen-${Date.now()}-0`;
     const firstChapter: StoryNode = {
@@ -108,6 +99,7 @@ export function useNovelMeta(): UseNovelMetaReturn {
       type: 'chapter',
       parentId: null,
       outlineIndex: 0,
+      outlineId,
       content: `<h2>${escapeHTML(firstPlot.title)}</h2><p></p>`
     };
 
@@ -117,13 +109,16 @@ export function useNovelMeta(): UseNovelMetaReturn {
       let baseNodes = existingChapters.length > 0
         ? nodes.map(n => n.id === activeChapterId ? { ...n, content: existingContent } : n)
         : nodes;
-      const finalNodes = [...baseNodes, firstChapter];
-      setNodes(finalNodes);
-      setActiveChapterId(newId);
-      setActiveTab('chapter');
-      showToast(`Plot ${numberedPlotInduk.length} bab berhasil dibuat! Mulai menulis Bab 1.`);
+      const empty=baseNodes.length===1 && baseNodes[0].type==='chapter' && !plainText(baseNodes[0].content||'');
+      const finalNodes = empty?[firstChapter]:[...baseNodes, firstChapter];
+      generationLock.current=true;
+      setIsGenerating(true);
+      void persistManuscript(finalNodes,meta).then(()=>{
+        updateMemoryState(meta);setNodes(finalNodes);setActiveChapterId(newId);setActiveTab('chapter');
+        showToast('Kerangka tersimpan. Mulai menulis Bab 1.');
+      }).catch(()=>showToast('Gagal menyimpan kerangka. Naskah lama dipertahankan.')).finally(()=>{generationLock.current=false;setIsGenerating(false);});
     }
-  }, [saveNovelMeta, novelMeta]);
+  }, [updateMemoryState, novelMeta]);
 
   const generateNextChapter = useCallback(async (
     editor: Editor | null,
@@ -136,16 +131,11 @@ export function useNovelMeta(): UseNovelMetaReturn {
   ) => {
     if (!editor || generationLock.current) return;
 
-    const freshMeta: NovelMeta | null = (() => {
-      try {
-        const saved = localStorage.getItem('fictify-novel-meta');
-        return saved ? JSON.parse(saved) : null;
-      } catch { return null; }
-    })();
+    const freshMeta=metaRef.current;
     if (!freshMeta) return;
 
     const currentChapterIndex = freshMeta.generatedBabCount;
-    if (currentChapterIndex >= freshMeta.targetBabCount) {
+    if (freshMeta.isComplete || currentChapterIndex >= freshMeta.targetBabCount) {
       showToast('Semua bab sudah selesai dibuat!');
       return;
     }
@@ -166,13 +156,16 @@ export function useNovelMeta(): UseNovelMetaReturn {
         throw new Error(`Plot bab index ${currentChapterIndex} tidak ditemukan.`);
       }
 
-      const chapters = updatedNodes.filter(n => n.type === 'chapter' && n.id.startsWith('ch-gen-'));
+      const chapters = updatedNodes.filter(n => n.type==='chapter' && (freshMeta.outlineId?n.outlineId===freshMeta.outlineId:n.id.startsWith('ch-gen-'))).sort((a,b)=>(a.outlineIndex??0)-(b.outlineIndex??0));
       const preceding = chapters[chapters.length - 1] || activeChapter;
+      if (preceding && preceding.id!==activeChapterId) throw new Error('Buka bab terakhir pada kerangka aktif sebelum melanjutkan.');
       if (!preceding || plainText(preceding.content || '').length < 60) throw new Error('Tulis atau lanjutkan Bab 1 dahulu sebelum membuat bab selanjutnya.');
       const priorText = plainText(preceding.content || '');
       const summaryBefore = await summarizeChapterContent(priorText);
       const baseLore = await extractLoreAndUpdateState(priorText, freshMeta.memoryStale ? emptyLoreState() : freshMeta.loreState);
-      const memory = [freshMeta.premise, ...Object.values(freshMeta.chapterSummaries), summaryBefore].join('\n');
+      const summaries=Object.entries(freshMeta.chapterSummaries).filter(([id])=>chapters.some(n=>n.id===id)&&id!==preceding.id).map(([,v])=>v).join('\n').slice(-18000);
+      const timeline=chapters.filter(n=>n.scene).map(n=>n.title+': '+JSON.stringify(n.scene)).join('\n').slice(-6000);
+      const memory = ['Premis: '+freshMeta.premise.slice(0,4000),'Ringkasan: '+summaries,'Timeline: '+timeline,'Bab terakhir: '+summaryBefore].join('\n');
       const content = await generateChapter(currentPlot, baseLore, preceding.content, writingStyle, memory);
       const html = content.split(/\n+/).filter(p => p.trim()).map(p => '<p>' + escapeHTML(p) + '</p>').join('');
       const [summary, loreState] = await Promise.all([
@@ -187,12 +180,10 @@ export function useNovelMeta(): UseNovelMetaReturn {
         type: 'chapter',
         parentId: null,
         outlineIndex: currentChapterIndex,
+        outlineId:freshMeta.outlineId,
         content: html,
       };
       const finalNodes = [...updatedNodes, newChapter];
-      setNodes(finalNodes);
-      setActiveChapterId(newId);
-
       const updatedMeta: NovelMeta = {
         ...freshMeta,
         generatedBabCount: currentChapterIndex + 1,
@@ -205,7 +196,10 @@ export function useNovelMeta(): UseNovelMetaReturn {
         },
         isComplete: currentChapterIndex + 1 >= freshMeta.targetBabCount,
       };
-      saveNovelMeta(updatedMeta);
+      await persistManuscript(finalNodes,updatedMeta);
+      updateMemoryState(updatedMeta);
+      setNodes(finalNodes);
+      setActiveChapterId(newId);
       showToast(`Bab ${currentChapterIndex + 1} dari ${freshMeta.targetBabCount} berhasil dibuat!`);
     } catch (error: any) {
       console.error(error);
@@ -214,7 +208,7 @@ export function useNovelMeta(): UseNovelMetaReturn {
       generationLock.current = false;
       setIsGenerating(false);
     }
-  }, [saveNovelMeta]);
+  }, [updateMemoryState]);
 
   const handleTamatkanCerita = useCallback(() => {
     if (!novelMeta) return;

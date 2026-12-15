@@ -4,7 +4,6 @@ import type { StoryNode, NovelMeta } from '../types';
 import {
   getNodes,
   setNodes as persistNodes,
-  migrateFromLocalStorage,
 } from '../utils/storage';
 
 interface UseStoryNodesReturn {
@@ -35,7 +34,6 @@ export function useStoryNodes(): UseStoryNodesReturn {
   useEffect(() => {
     let cancelled = false;
     (async () => {
-      await migrateFromLocalStorage();
       let savedNodes = await getNodes();
       try {
         const journal = JSON.parse(localStorage.getItem('fictify-editor-recovery') || 'null');
@@ -46,47 +44,30 @@ export function useStoryNodes(): UseStoryNodesReturn {
         }
       } catch { /* preserve stored manuscript */ }
       if (cancelled) return;
-      if (savedNodes.length > 0) {
-        setNodes(savedNodes);
-        const firstChapter = savedNodes.find(n => n.type === 'chapter');
-        if (firstChapter) {
-          setActiveChapterId(firstChapter.id);
-        }
-      } else {
-        const savedChapters = localStorage.getItem('fictify-chapters');
-        if (savedChapters) {
+      if (!savedNodes.length) {
+        const legacy=localStorage.getItem('fictify-chapters');
+        if (legacy) {
           try {
-            const parsedChapters = JSON.parse(savedChapters);
-            if (parsedChapters?.length > 0) {
-              const migrated: StoryNode[] = parsedChapters.map((ch: any) => ({
-                id: ch.id,
-                title: ch.title,
-                type: 'chapter' as const,
-                parentId: null,
-                content: ch.content
-              }));
-              setNodes(migrated);
-              setActiveChapterId(migrated[0].id);
-              persistNodes(migrated);
-            }
-          } catch { /* silent */ }
-        } else {
-          const oldContent = localStorage.getItem('story-content');
-          if (oldContent) {
-            const migrated: StoryNode[] = [{ id: 'ch-1', title: 'Bab 1', type: 'chapter' as const, parentId: null, content: oldContent }];
-            setNodes(migrated);
-            setActiveChapterId(migrated[0].id);
-            await persistNodes(migrated);
-          } else {
-            const chapter: StoryNode = { id:'ch-'+crypto.randomUUID(),title:'Bab 1',type:'chapter',parentId:null,content:'' };
-            setNodes([chapter]);setActiveChapterId(chapter.id);await persistNodes([chapter]);
-          }
+            const parsed:unknown=JSON.parse(legacy);
+            if (Array.isArray(parsed)) savedNodes=parsed.filter(ch=>ch && typeof ch.id==='string' && typeof ch.title==='string').map(ch=>({id:ch.id,title:ch.title,type:'chapter',parentId:null,content:typeof ch.content==='string'?ch.content:''}));
+          } catch { /* legacy source remains intact */ }
+        }
+        if (!savedNodes.length) {
+          const oldContent=localStorage.getItem('story-content');
+          savedNodes=[{id:'ch-'+crypto.randomUUID(),title:'Bab 1',type:'chapter',parentId:null,content:oldContent||''}];
         }
       }
+      if (!savedNodes.some(n=>n.type==='chapter')) savedNodes=[...savedNodes,{id:'ch-'+crypto.randomUUID(),title:'Bab 1',type:'chapter',parentId:null,content:''}];
+      if (cancelled) return;
+      setNodes(savedNodes);
+      const previous=localStorage.getItem('fictify-active-chapter');
+      setActiveChapterId(savedNodes.find(n=>n.id===previous&&n.type==='chapter')?.id || savedNodes.find(n=>n.type==='chapter')!.id);
       if (!cancelled) setIsLoaded(true);
     })().catch(() => { if (!cancelled) window.dispatchEvent(new Event('fictify-save-error')); });
     return () => { cancelled = true; };
   }, []);
+
+  useEffect(() => { if (isLoaded && activeChapterId) { try {localStorage.setItem('fictify-active-chapter',activeChapterId);} catch { /* optional preference */ } } },[activeChapterId,isLoaded]);
 
   useEffect(() => {
     if (isLoaded) {
@@ -95,6 +76,7 @@ export function useStoryNodes(): UseStoryNodesReturn {
           const journal = JSON.parse(localStorage.getItem('fictify-editor-recovery') || 'null');
           if (journal && nodes.some(n => n.id === journal.id && n.content === journal.content)) localStorage.removeItem('fictify-editor-recovery');
         } catch { /* best-effort journal */ }
+        window.dispatchEvent(new Event('fictify-save-ok'));
       }).catch(() => window.dispatchEvent(new Event('fictify-save-error')));
     }
   }, [nodes, isLoaded]);
@@ -189,7 +171,8 @@ export function useStoryNodes(): UseStoryNodesReturn {
     }
 
     if (novelMeta && saveNovelMeta) {
-      const remainingGenChapters = updated.filter(n => n.type === 'chapter' && n.id.startsWith('ch-gen-')).length;
+      const generated=updated.filter(n=>n.type==='chapter'&&(novelMeta.outlineId?n.outlineId===novelMeta.outlineId:n.id.startsWith('ch-gen-')));
+      const remainingGenChapters=generated.length?Math.max(...generated.map((n,i)=>(n.outlineIndex??(Number(n.id.split('-').pop())||i))+1)):0;
       const chapterSummaries = { ...novelMeta.chapterSummaries };
       idsToDelete.forEach(delId => delete chapterSummaries[delId]);
       const updatedMeta: NovelMeta = {

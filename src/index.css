@@ -61,3 +61,16 @@ code {
 .fictify-manuscript .ProseMirror p.is-editor-empty:first-child::before { color:#888; content:attr(data-placeholder); float:left; height:0; pointer-events:none; }
 @media(max-width:640px) { .fictify-manuscript .ProseMirror { font-size:1rem; padding:1.25rem 1rem 4rem; } }
 @media(prefers-reduced-motion:reduce) { .fictify-shell *, .fictify-shell *::before, .fictify-shell *::after { animation-duration:.01ms !important; transition-duration:.01ms !important; } }
+
+/* Writing Studio batch 2: accessible layout and quiet visual hierarchy. */
+.fictify-shell .ProseMirror:focus { outline:none; }
+.fictify-shell .ProseMirror [contenteditable=false] { user-select:text; }
+.fictify-shell [role=toolbar] button { font-family:inherit; }
+.fictify-shell .ProseMirror blockquote { color:#b9b4c5; }
+.fictify-shell .ProseMirror strong { font-weight:750; }
+.fictify-shell .ProseMirror em { font-style:italic; }
+@media(max-width:640px) {
+  .fictify-shell button[title] { min-height:32px; }
+  .fictify-shell input,.fictify-shell textarea,.fictify-shell select { max-width:100%; }
+  .fictify-shell .ProseMirror { min-height:45vh; }
+}

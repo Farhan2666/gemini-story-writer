@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { Sparkles, Loader2 } from 'lucide-react';
 import { generatePlotOutline, WRITING_STYLE_PROMPTS } from '../utils/novelGenerator';
 import type { PlotBab, WritingStyle } from '../utils/novelGenerator';
@@ -23,19 +23,23 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
   const [premise, setPremise] = useState('');
   const [babCount, setBabCount] = useState(10);
   const [isLoading, setIsLoading] = useState(false);
+  const [errorMessage,setErrorMessage]=useState('');
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
 
   const generatePlot = async () => {
     if (!premise.trim() || isLoading) return;
 
-    setIsLoading(true);
+    setErrorMessage('');setIsLoading(true);
 
     try {
       const plotInduk = await generatePlotOutline(premise, babCount);
+      if(!mounted.current)return;
       onPlotGenerated(premise, plotInduk);
       setPremise('');
     } catch (error: any) {
       console.error(error);
-      alert('Terjadi kesalahan saat memanggil AI: ' + error.message);
+      if(mounted.current)setErrorMessage(error.message||'Gagal membuat outline.');
     } finally {
       setIsLoading(false);
     }
@@ -134,6 +138,7 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
           </div>
         </div>
       </div>
-    </div>
+    {errorMessage&&<p role="alert" className="max-w-xl mx-auto px-4 py-3 text-amber-300 text-sm">{errorMessage}</p>}
+</div>
   );
 }

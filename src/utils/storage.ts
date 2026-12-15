@@ -1,4 +1,4 @@
-import { get, set, del, keys } from 'idb-keyval';
+import { get, set, del, keys, setMany } from 'idb-keyval';
 
 import type { StoryNode, NovelMeta, Character, Relationship, UserProfile, CloudRevision } from '../types';
 
@@ -36,6 +36,10 @@ export async function getNodes(): Promise<StoryNode[]> {
 
 export async function setNodes(nodes: StoryNode[]): Promise<void> {
   return setJSON(KEYS.NODES, nodes);
+}
+
+export async function persistManuscript(nodes:StoryNode[],meta:NovelMeta|null):Promise<void> {
+  await setMany([[KEYS.NODES,nodes],[KEYS.NOVEL_META,meta]]);
 }
 
 export async function getNovelMeta(): Promise<NovelMeta | null> {
@@ -138,6 +142,14 @@ const LS_KEYS: { idbKey: string; lsKey: string }[] = [
 
 export async function migrateFromLocalStorage(): Promise<boolean> {
   let migrated = false;
+  // The old production mind map and cover wrote only to localStorage. Preserve their latest values once.
+  if (!(await getJSON<boolean>('fictify-migration-v2'))) {
+    for (const key of [KEYS.RELATIONSHIPS,KEYS.MINDMAP_POSITIONS,KEYS.BOOK_COVER]) {
+      const raw=localStorage.getItem(key);
+      if(raw!==null) {try{await setJSON(key,key===KEYS.BOOK_COVER?raw:JSON.parse(raw));}catch{/* retain legacy source */}}
+    }
+    await setJSON('fictify-migration-v2',true);
+  }
 
   for (const { idbKey, lsKey } of LS_KEYS) {
     const lsData = localStorage.getItem(lsKey);

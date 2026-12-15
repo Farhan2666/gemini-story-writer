@@ -7,28 +7,18 @@ export default function NotesManager() {
 
   useEffect(() => {
     (async () => {
-      const saved = await getNotes();
-      if (saved) {
-        setNote(saved);
-      } else {
-        const ls = localStorage.getItem('fictify-notes');
-        if (ls) {
-          setNote(ls);
-          await persistNotes(ls);
-        }
-      }
-    })();
+      setNote(await getNotes());
+    })().catch(()=>window.dispatchEvent(new Event('fictify-save-error')));
   }, []);
 
   const handleChange = async (e: React.ChangeEvent<HTMLTextAreaElement>) => {
     const val = e.target.value;
     setNote(val);
-    await persistNotes(val);
-    localStorage.setItem('fictify-notes', val);
+    try{await persistNotes(val);}catch{window.dispatchEvent(new Event('fictify-save-error'));}
   };
 
   return (
-    <div className="p-8 h-full overflow-hidden flex flex-col">
+    <div className="p-4 sm:p-8 h-full overflow-hidden flex flex-col">
       <div className="max-w-4xl mx-auto w-full flex-1 flex flex-col">
         <div className="mb-6">
           <h2 className="text-2xl font-bold text-gray-100 flex items-center gap-2">

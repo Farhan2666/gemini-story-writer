@@ -1,6 +1,6 @@
 import { get, set, setMany, del, keys, update } from 'idb-keyval';
 import { KEYS, getNodes, getNovelMeta, getCharacters, getWorldview, getNotes, getRelationships, getMindmapPositions, getBookCover } from './storage';
-import type { StoryNode, NovelMeta, Character, Relationship } from '../types';
+import type { StoryNode, NovelMeta, Character, Relationship, SceneInfo } from '../types';
 
 export type ProjectSnapshot = {
   version: '4.0';
@@ -13,12 +13,26 @@ export type ProjectSnapshot = {
   mindmapPositions: Record<string, { x: number; y: number }>;
   bookCover: string | null;
   writingStyle: string;
+  chatHistory?: {role:'user'|'model';text:string}[];
 };
 export type Workspace = { id: string; title: string; updatedAt: string; snapshot: ProjectSnapshot };
 const LIBRARY = 'fictify-workspaces-v1';
 const ACTIVE = 'fictify-active-workspace';
 const RECOVERY = 'fictify-pre-restore';
-export function activeWorkspaceId() { return localStorage.getItem(ACTIVE) || 'legacy'; }
+let activeId = 'legacy';
+export function activeWorkspaceId() { return activeId; }
+export async function initializeWorkspace() {
+  const stored = await get<string>(ACTIVE);
+  activeId = stored || localStorage.getItem(ACTIVE) || 'legacy';
+  if (!stored) await set(ACTIVE,activeId);
+  try {localStorage.setItem(ACTIVE,activeId);} catch { /* IndexedDB remains authoritative */ }
+}
+export function normalizeScene(value: unknown): SceneInfo {
+  const s = value && typeof value === 'object' ? value as Partial<SceneInfo> : {};
+  const field = (v:unknown) => typeof v==='string' ? v.slice(0,4000) : '';
+  return {time:field(s.time),location:field(s.location),pov:field(s.pov),event:field(s.event),status:s.status==='review'||s.status==='final'?s.status:'draft'};
+}
+
 export function plainText(html = ''): string {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   doc.querySelectorAll('script,style').forEach(el => el.remove());
@@ -65,8 +79,9 @@ export function normalizeProject(input: unknown): ProjectSnapshot {
         !['folder','chapter'].includes(n.type) || (n.content != null && typeof n.content !== 'string') ||
         (n.parentId != null && typeof n.parentId !== 'string')) throw new Error('Struktur bab tidak valid atau ID duplikat.');
     ids.add(n.id);
-    return { ...n, parentId:n.parentId ?? null, content:n.type === 'chapter' ? safeHTML(n.content || '') : undefined };
+    return { ...n, parentId:n.parentId ?? null, content:n.type === 'chapter' ? safeHTML(n.content || '') : undefined, scene:n.type==='chapter' && n.scene ? normalizeScene(n.scene):undefined };
   });
+  if (!nodes.some(n=>n.type==='chapter')) nodes.push({id:crypto.randomUUID(),title:'Bab 1',type:'chapter',parentId:null,content:''});
   if (nodes.some(n => !canMove(nodes,n.id,n.parentId))) throw new Error('Struktur folder tidak valid atau melingkar.');
   const meta = raw.novelMeta as NovelMeta | null | undefined;
   if (meta && (!Array.isArray(meta.plotInduk) || typeof meta.premise !== 'string' || !Number.isInteger(meta.generatedBabCount) ||
@@ -79,7 +94,8 @@ export function normalizeProject(input: unknown): ProjectSnapshot {
   const world = raw.world && typeof raw.world === 'object' && !Array.isArray(raw.world) ? Object.fromEntries(Object.entries(raw.world).filter(([,v]) => typeof v === 'string')) as Record<string,string> : {};
   const positions = raw.mindmapPositions && typeof raw.mindmapPositions === 'object' ? Object.fromEntries(Object.entries(raw.mindmapPositions).filter(([,p]) => p && Number.isFinite(p.x) && Number.isFinite(p.y))) as ProjectSnapshot['mindmapPositions'] : {};
   const cover = typeof raw.bookCover === 'string' && /^(https?:\/\/|data:image\/(png|jpeg|webp);base64,)/i.test(raw.bookCover) ? raw.bookCover : null;
-  return { version:'4.0', nodes, novelMeta:meta ?? null, characters, world, notes:typeof raw.notes === 'string' ? raw.notes : '', relationships, mindmapPositions:positions, bookCover:cover, writingStyle:typeof raw.writingStyle === 'string' && ['lugas','puitis','kasual','epik','gelap'].includes(raw.writingStyle) ? raw.writingStyle : 'puitis' };
+  const chatHistory=Array.isArray(raw.chatHistory)?raw.chatHistory.filter(m=>m && (m.role==='user'||m.role==='model') && typeof m.text==='string').slice(-100):[];
+  return { version:'4.0', nodes, novelMeta:meta ?? null, characters, world, notes:typeof raw.notes === 'string' ? raw.notes : '', relationships, mindmapPositions:positions, bookCover:cover, chatHistory, writingStyle:typeof raw.writingStyle === 'string' && ['lugas','puitis','kasual','epik','gelap'].includes(raw.writingStyle) ? raw.writingStyle : 'puitis' };
 }
 function legacy<T>(key:string, fallback:T):T {
   try { const value=localStorage.getItem(key); return value===null ? fallback : JSON.parse(value) as T; } catch { return fallback; }
@@ -88,32 +104,40 @@ export async function captureProject(nodes?:StoryNode[], meta?:NovelMeta|null):P
   return {
     version:'4.0', nodes:nodes ?? await getNodes(), novelMeta:meta === undefined ? await getNovelMeta() : meta,
     characters:await getCharacters(), world:await getWorldview(), notes:await getNotes(),
-    relationships:legacy(KEYS.RELATIONSHIPS,await getRelationships()), mindmapPositions:legacy(KEYS.MINDMAP_POSITIONS,await getMindmapPositions()),
-    bookCover:localStorage.getItem(KEYS.BOOK_COVER) ?? await getBookCover(),
+    relationships:await getRelationships(), mindmapPositions:await getMindmapPositions(),
+    bookCover:await getBookCover(),
     writingStyle:localStorage.getItem('fictify-writing-style') || 'puitis',
+    chatHistory:legacy('fictify-chat-'+activeWorkspaceId(),[]),
   };
 }
-export async function restoreProject(input:unknown, before?:ProjectSnapshot) {
+export async function restoreProject(input:unknown, before?:ProjectSnapshot, targetId=activeWorkspaceId(), library?:Workspace[]) {
   const p=normalizeProject(input);
-  // Preserve the previous complete project independently before replacing active keys.
-  await set(RECOVERY,before ?? await captureProject());
-  await setMany([
+  const previous=before ?? await captureProject();
+  const previousId=activeWorkspaceId();
+  // Single IndexedDB transaction: active project, archive, recovery and all manuscript data.
+  const entries:[IDBValidKey,unknown][] = [
+    [RECOVERY+'-'+previousId,previous],[ACTIVE,targetId],
     [KEYS.NODES,p.nodes],[KEYS.NOVEL_META,p.novelMeta],[KEYS.CHARACTERS,p.characters],
     [KEYS.WORLDVIEW,p.world],[KEYS.NOTES,p.notes],[KEYS.RELATIONSHIPS,p.relationships],
     [KEYS.MINDMAP_POSITIONS,p.mindmapPositions],[KEYS.BOOK_COVER,p.bookCover],
-  ]);
+  ];
+  if (library) entries.push([LIBRARY,library]);
+  await setMany(entries);
+  activeId=targetId;
+  try {localStorage.setItem(ACTIVE,targetId);} catch { /* canonical ID remains stored */ }
   const mirrors: [string,unknown][] = [[KEYS.NODES,p.nodes],[KEYS.NOVEL_META,p.novelMeta],[KEYS.CHARACTERS,p.characters],[KEYS.WORLDVIEW,p.world],[KEYS.RELATIONSHIPS,p.relationships],[KEYS.MINDMAP_POSITIONS,p.mindmapPositions]];
   for (const [key,value] of mirrors) { try { if (value === null) localStorage.removeItem(key); else localStorage.setItem(key,JSON.stringify(value)); } catch { /* IndexedDB remains authoritative */ } }
   try {
     localStorage.setItem(KEYS.NOTES,p.notes);
     if (p.bookCover) localStorage.setItem(KEYS.BOOK_COVER,p.bookCover); else localStorage.removeItem(KEYS.BOOK_COVER);
     localStorage.setItem('fictify-writing-style',p.writingStyle);
+    if (p.chatHistory?.length) localStorage.setItem('fictify-chat-'+targetId,JSON.stringify(p.chatHistory)); else localStorage.removeItem('fictify-chat-'+targetId);
     localStorage.removeItem('fictify-chapters'); localStorage.removeItem('story-content');
     localStorage.removeItem('fictify-editor-recovery');
   } catch { /* storage quota does not invalidate committed backup */ }
   return p;
 }
-export async function getRecovery() { return get<ProjectSnapshot>(RECOVERY); }
+export async function getRecovery() { return (await get<ProjectSnapshot>(RECOVERY+'-'+activeWorkspaceId())) ?? (activeWorkspaceId()==='legacy'?await get<ProjectSnapshot>(RECOVERY):undefined); }
 export async function listWorkspaces():Promise<Workspace[]> { return (await get<Workspace[]>(LIBRARY)) ?? []; }
 export async function switchWorkspace(id:string, current:ProjectSnapshot, newTitle?:string) {
   const library=await listWorkspaces();
@@ -124,10 +148,7 @@ export async function switchWorkspace(id:string, current:ProjectSnapshot, newTit
   if (!target && !newTitle) throw new Error('Proyek tidak ditemukan.');
   const snapshot=target?.snapshot ?? normalizeProject({nodes:[{id:crypto.randomUUID(),title:'Bab 1',type:'chapter',parentId:null,content:''}]});
   const next=[saved,...library.filter(w=>w.id!==active && w.id!==id),{id,title:target?.title || newTitle || 'Novel',updatedAt:new Date().toISOString(),snapshot}];
-  // Archive the current novel before switching. If restoration fails, the old archive remains recoverable.
-  await set(LIBRARY,next);
-  await restoreProject(snapshot,current);
-  localStorage.setItem(ACTIVE,id);
+  await restoreProject(snapshot,current,id,next);
 }
 export async function renameWorkspace(id:string,title:string,current:ProjectSnapshot) {
   const rows=await listWorkspaces(); const old=rows.find(w=>w.id===id);
@@ -137,7 +158,7 @@ export async function removeWorkspace(id:string) {
   if (id===activeWorkspaceId()) throw new Error('Tidak dapat menghapus proyek aktif.');
   await set(LIBRARY,(await listWorkspaces()).filter(w=>w.id!==id));
 }
-export async function clearRecovery() { await del(RECOVERY); }
+export async function clearRecovery() { await del(RECOVERY+'-'+activeWorkspaceId()); }
 export function downloadProject(p:ProjectSnapshot, name='Novel_Fictify.fictify') {
   const url=URL.createObjectURL(new Blob([JSON.stringify(p,null,2)],{type:'application/json'}));
   const a=document.createElement('a'); a.href=url; a.download=name; a.click(); setTimeout(()=>URL.revokeObjectURL(url),1000);

@@ -2,6 +2,7 @@ import { useState, useRef, useEffect } from 'react';
 import { Bot, User, Send, Loader2 } from 'lucide-react';
 import { generateAIContent } from '../utils/ai';
 import { getNovelMeta } from '../utils/storage';
+import { buildCharacterContext,buildWorldContext } from '../utils/novelGenerator';
 import { activeWorkspaceId } from '../utils/project';
 
 interface Message {
@@ -44,45 +45,7 @@ export default function AIChatPanel() {
 
     try {
       // Build Rich Context
-      const savedChars = localStorage.getItem('fictify-characters');
-      const savedRels = localStorage.getItem('fictify-relationships');
-      const savedWorld = localStorage.getItem('fictify-worldview');
-
-      let characterContext = '';
-      if (savedChars) {
-        const chars = JSON.parse(savedChars);
-        characterContext += 'DAFTAR KARAKTER:\n';
-        chars.forEach((char: any) => {
-          characterContext += `- ${char.name} (${char.role || 'Figuran'}): ${char.background || 'Tidak ada deskripsi.'}\n`;
-        });
-
-        if (savedRels) {
-          const rels = JSON.parse(savedRels);
-          const activeRels = rels.filter((r: any) =>
-            chars.some((c: any) => c.id === r.fromId) && chars.some((c: any) => c.id === r.toId)
-          );
-          if (activeRels.length > 0) {
-            characterContext += '\nHUBUNGAN ANTAR KARAKTER:\n';
-            activeRels.forEach((r: any) => {
-              const from = chars.find((c: any) => c.id === r.fromId);
-              const to = chars.find((c: any) => c.id === r.toId);
-              if (from && to) {
-                characterContext += `- ${from.name} ↔ ${to.name}: ${r.type}\n`;
-              }
-            });
-          }
-        }
-      }
-
-      let worldContext = '';
-      if (savedWorld) {
-        const w = JSON.parse(savedWorld);
-        worldContext += 'ATURAN DUNIA:\n';
-        if (w.magicSystem) worldContext += `- Sistem Kekuatan/Sihir: ${w.magicSystem}\n`;
-        if (w.geography) worldContext += `- Geografi & Lokasi: ${w.geography}\n`;
-        if (w.history) worldContext += `- Sejarah & Faksi: ${w.history}\n`;
-      }
-
+      const [characterContext,worldContext]=await Promise.all([buildCharacterContext(),buildWorldContext()]);
       const meta = await getNovelMeta();
       const memory = meta ? JSON.stringify({premise:meta.premise,outline:meta.plotInduk,summaries:meta.chapterSummaries,lore:meta.loreState}).slice(-30000) : '';
       const systemPrompt = `Anda adalah Co-Writer AI untuk novel fiksi. Anda memahami dunia, karakter, dan relasi mereka secara mendalam.

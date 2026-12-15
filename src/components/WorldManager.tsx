@@ -12,31 +12,18 @@ export default function WorldManager() {
 
   useEffect(() => {
     (async () => {
-      const saved = await getWorldview();
-      if (Object.keys(saved).length > 0) {
-        setWorldData(saved as any);
-      } else {
-        const ls = localStorage.getItem('fictify-worldview');
-        if (ls) {
-          try {
-            const parsed = JSON.parse(ls);
-            setWorldData(parsed);
-            await persistWorldview(parsed);
-          } catch(e) {}
-        }
-      }
-    })();
+      const saved=await getWorldview();setWorldData({magicSystem:'',geography:'',history:'',...saved});
+    })().catch(()=>window.dispatchEvent(new Event('fictify-save-error')));
   }, []);
 
   const handleSave = async () => {
-    await persistWorldview(worldData);
-    localStorage.setItem('fictify-worldview', JSON.stringify(worldData));
+    try{await persistWorldview(worldData);}catch{window.dispatchEvent(new Event('fictify-save-error'));return;}
     setSavedMessage(true);
     setTimeout(() => setSavedMessage(false), 3000);
   };
 
   return (
-    <div className="p-8 h-full overflow-auto">
+    <div className="p-4 sm:p-8 h-full overflow-auto">
       <div className="max-w-4xl mx-auto">
         <div className="flex items-center justify-between mb-8">
           <div>

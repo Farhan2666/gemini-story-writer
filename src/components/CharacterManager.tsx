@@ -13,26 +13,13 @@ export default function CharacterManager() {
 
   useEffect(() => {
     (async () => {
-      const saved = await getCharacters();
-      if (saved.length > 0) {
-        setCharacters(saved);
-      } else {
-        const ls = localStorage.getItem('fictify-characters');
-        if (ls) {
-          try {
-            const parsed = JSON.parse(ls);
-            setCharacters(parsed);
-            await persistCharacters(parsed);
-          } catch (e) {}
-        }
-      }
-    })();
+      setCharacters(await getCharacters());
+    })().catch(()=>window.dispatchEvent(new Event('fictify-save-error')));
   }, []);
 
   const saveCharacters = async (data: Character[]) => {
     setCharacters(data);
-    await persistCharacters(data);
-    localStorage.setItem('fictify-characters', JSON.stringify(data));
+    try{await persistCharacters(data);}catch{window.dispatchEvent(new Event('fictify-save-error'));}
   };
 
   const handleAdd = () => {
@@ -71,7 +58,7 @@ export default function CharacterManager() {
   };
 
   return (
-    <div className="p-8 h-full overflow-auto">
+    <div className="p-4 sm:p-8 h-full overflow-auto">
       <div className="max-w-5xl mx-auto">
         <div className="flex items-center justify-between mb-8">
           <div>

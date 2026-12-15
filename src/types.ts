@@ -6,6 +6,16 @@ export interface StoryNode {
   content?: string;
   isExpanded?: boolean;
   outlineIndex?: number;
+  outlineId?: string;
+  scene?: SceneInfo;
+}
+
+export interface SceneInfo {
+  time: string;
+  location: string;
+  pov: string;
+  event: string;
+  status: 'draft' | 'review' | 'final';
 }
 
 export interface ChapterMeta {
@@ -40,6 +50,7 @@ export interface NovelMeta {
   isComplete: boolean;
   loreState: NovelLoreState;
   memoryStale?: boolean;
+  outlineId?: string;
 }
 
 export interface Character {

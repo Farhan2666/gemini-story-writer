@@ -11,6 +11,8 @@ import {
 } from 'lucide-react';
 
 import AIPanel from './components/AIPanel';
+import EditorToolbar from './components/EditorToolbar';
+import { orderedChapters,manuscriptHTML,manuscriptText,downloadManuscript,printManuscript } from './utils/publication';
 
 const CharacterManager = lazy(() => import('./components/CharacterManager'));
 const WorldManager = lazy(() => import('./components/WorldManager'));
@@ -19,6 +21,7 @@ const NotesManager = lazy(() => import('./components/NotesManager'));
 const Outliner = lazy(() => import('./components/Outliner'));
 const CoverGenerator = lazy(() => import('./components/CoverGenerator'));
 const LocalWorkspace = lazy(() => import('./components/LocalWorkspace'));
+const ContinuityStudio = lazy(()=>import('./components/ContinuityStudio'));
 const CharacterMindMap = lazy(() => import('./components/CharacterMindMap'));
 const APISettings = lazy(() => import('./components/APISettings'));
 
@@ -26,9 +29,8 @@ import { useUISettings } from './hooks/useUISettings';
 import { useStoryNodes } from './hooks/useStoryNodes';
 import { useNovelMeta } from './hooks/useNovelMeta';
 
-import type { StoryNode } from './types';
-import { captureProject, restoreProject, downloadProject, safeHTML, escapeHTML, canMove, plainText, saveLocalRevision } from './utils/project';
-import { setNodes as persistNodes } from './utils/storage';
+import { captureProject, restoreProject, downloadProject, canMove, plainText, saveLocalRevision, listWorkspaces,activeWorkspaceId } from './utils/project';
+import { setNodes as persistNodes,getCharacters } from './utils/storage';
 
 export default function App() {
   const ui = useUISettings();
@@ -37,6 +39,11 @@ export default function App() {
   const loadedChapter = useRef('');
   const [liveWords, setLiveWords] = useState(0);
   const [saveError, setSaveError] = useState(false);
+  const [projectTitle,setProjectTitle]=useState('Novel Saya');
+  const [characterCount,setCharacterCount]=useState(0);
+  const [search,setSearch]=useState('');
+  useEffect(()=>{void listWorkspaces().then(w=>setProjectTitle(w.find(x=>x.id===activeWorkspaceId())?.title||'Novel Saya')).catch(()=>{});void getCharacters().then(c=>setCharacterCount(c.length)).catch(()=>{});},[ui.activeTab]);
+  useEffect(()=>{const fail=()=>setSaveError(true);const ok=()=>setSaveError(false);window.addEventListener('fictify-save-error',fail);window.addEventListener('fictify-save-ok',ok);return()=>{window.removeEventListener('fictify-save-error',fail);window.removeEventListener('fictify-save-ok',ok);};},[]);
 
   const editor = useEditor({
     extensions: [
@@ -85,12 +92,11 @@ export default function App() {
       nodesHook.updateNodeContent(id,content);
       setLiveWords(editor.getText().trim().split(/\s+/).filter(Boolean).length);
     };
-    const failed = () => setSaveError(true);
     editor.on('update',update);
-    window.addEventListener('fictify-save-error',failed);
-    return () => { editor.off('update',update); window.removeEventListener('fictify-save-error',failed); };
+    return () => { editor.off('update',update); };
   }, [editor,nodesHook.isLoaded,nodesHook.updateNodeContent]);
 
+  useEffect(()=>{if(editor)editor.setEditable(!novelMetaHook.isGenerating);},[editor,novelMetaHook.isGenerating]);
   const currentNodes = () => nodesHook.nodes.map(n => n.id === loadedChapter.current && editor ? {...n,content:editor.getHTML()} : n);
   const saveStory = async () => {
     if (editor) {
@@ -101,103 +107,20 @@ export default function App() {
     }
   };
 
-  // Compile full novel recursively
-  const compileContentRecursively = (sourceNodes: StoryNode[], parentId: string | null, depth = 0): string => {
-    const levelNodes = sourceNodes.filter(n => n.parentId === parentId);
-    const sortedNodes = [...levelNodes].sort(nodesHook.sortChapters);
-
-    let text = "";
-    sortedNodes.forEach(node => {
-      if (node.type === 'folder') {
-        const indent = "  ".repeat(depth);
-        text += `\n${indent}=== FOLDER: ${node.title.toUpperCase()} ===\n`;
-        text += compileContentRecursively(sourceNodes, node.id, depth + 1);
-      } else {
-        const indent = "  ".repeat(depth);
-        text += `\n${indent}--- ${node.title.toUpperCase()} ---\n\n`;
-        
-        const tempDiv = document.createElement('div');
-        tempDiv.innerHTML = node.content || "";
-        const paragraphs = tempDiv.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li');
-        if (paragraphs.length > 0) {
-          paragraphs.forEach(p => {
-            text += indent + p.textContent + "\n\n";
-          });
-        } else {
-          text += indent + tempDiv.innerText + "\n\n";
-        }
-      }
-    });
-    return text;
-  };
-
-  const handleExport = () => {
-    let exportText = "=== NOVEL SAYA (STRUKTUR HIERARKI) ===\n\n";
-    
-    const currentEditorContent = editor?.getHTML() || "";
-    const updatedNodes = nodesHook.nodes.map(n => 
-      n.id === nodesHook.activeChapterId ? { ...n, content: currentEditorContent } : n
-    );
-    nodesHook.setNodes(updatedNodes);
-
-    exportText += compileContentRecursively(updatedNodes, null, 0);
-    
-    const blob = new Blob([exportText], { type: 'text/plain' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Novel_Fictify.txt';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleExportHTML = () => {
-    const currentEditorContent = editor?.getHTML() || "";
-    const updatedNodes = nodesHook.nodes.map(n => 
-      n.id === nodesHook.activeChapterId ? { ...n, content: currentEditorContent } : n
-    );
-    nodesHook.setNodes(updatedNodes);
-
-    let html = '<!DOCTYPE html><html><head><meta charset="utf-8"><title>FICTIFY - Novel</title>';
-    html += '<style>body{max-width:800px;margin:40px auto;padding:20px;font-family:Georgia,serif;line-height:1.8;color:#333}';
-    html += 'h1{text-align:center;border-bottom:2px solid #7c3aed;padding-bottom:10px}';
-    html += 'h2{color:#7c3aed;margin-top:30px}';
-    html += '.chapter{margin-bottom:40px}</style></head><body>';
-    html += '<h1>📖 Novel Saya</h1>';
-    
-    const buildHTML = (parentId: string | null) => {
-      const children = updatedNodes.filter(n => n.parentId === parentId);
-      children.forEach(node => {
-        if (node.type === 'folder') {
-          html += `<h2>${escapeHTML(node.title)}</h2>`;
-          buildHTML(node.id);
-        } else {
-          html += `<div class="chapter"><h3>${escapeHTML(node.title)}</h3><div>${safeHTML(node.content || '')}</div></div>`;
-        }
-      });
-    };
-    buildHTML(null);
-    html += '</body></html>';
-    
-    const blob = new Blob([html], { type: 'text/html' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'Novel_Fictify.html';
-    a.click();
-    URL.revokeObjectURL(url);
-  };
-
-  const handleExportPDF = () => {
-    window.print();
-  };
+  const handleExport=()=>downloadManuscript(manuscriptText(currentNodes(),projectTitle),projectTitle,'txt');
+  const handleExportHTML=()=>downloadManuscript(manuscriptHTML(currentNodes(),projectTitle),projectTitle,'html');
+  const handleExportPDF=()=>{try{printManuscript(currentNodes(),projectTitle);}catch(e){ui.showToast(e instanceof Error?e.message:'Cetak gagal.');}};
 
   const snapshot = () => captureProject(currentNodes(),novelMetaHook.novelMeta);
+  const snapshotRef=useRef(snapshot);
+  snapshotRef.current=snapshot;
+  const generatingRef=useRef(novelMetaHook.isGenerating);
+  generatingRef.current=novelMetaHook.isGenerating;
   useEffect(() => {
-    if (!nodesHook.isLoaded || novelMetaHook.isGenerating) return;
-    const interval = setInterval(() => { if (document.visibilityState === 'visible') void snapshot().then(p=>saveLocalRevision(p,'Otomatis')).catch(()=>setSaveError(true)); }, 300000);
+    if (!nodesHook.isLoaded) return;
+    const interval = setInterval(() => { if (!generatingRef.current&&document.visibilityState === 'visible') void snapshotRef.current().then(p=>saveLocalRevision(p,'Otomatis')).catch(()=>setSaveError(true)); }, 300000);
     return () => clearInterval(interval);
-  }, [nodesHook.isLoaded,nodesHook.nodes,novelMetaHook.novelMeta,novelMetaHook.isGenerating,editor]);
+  }, [nodesHook.isLoaded]);
 
   const handleBackup = async () => {
     try { downloadProject(await captureProject(currentNodes(),novelMetaHook.novelMeta)); }
@@ -240,7 +163,7 @@ export default function App() {
 
   // Add chapter wrapper that saves editor first
   const addChapterWithSave = (parentId: string | null = null) => {
-    if (editor) {
+    if (editor && !novelMetaHook.isGenerating) {
       const updatedNodes = nodesHook.nodes.map(n => 
         n.id === nodesHook.activeChapterId ? { ...n, content: editor.getHTML() } : n
       );
@@ -260,7 +183,6 @@ export default function App() {
   const charCount = editor ? editor.getText().replace(/\s/g, '').length : 0;
   const progressPercent = Math.min((wordCount / Math.max(1,ui.wordGoal)) * 100, 100);
   const chapterCount = nodesHook.nodes.filter(n => n.type === 'chapter').length;
-  const characters = (() => { try { return JSON.parse(localStorage.getItem('fictify-characters') || '[]'); } catch { return []; } })();
 
   const renderContent = () => {
     if (!nodesHook.isLoaded) {
@@ -268,7 +190,7 @@ export default function App() {
         <div className="flex-1 flex items-center justify-center">
           <div className="flex items-center gap-3 bg-gray-800/50 px-6 py-4 rounded-xl border border-purple-500/20">
             <Loader2 className="w-5 h-5 text-purple-400 animate-spin" />
-            <span className="text-purple-200 font-medium">Memuat Proyek...</span>
+            <span className="text-purple-200 font-medium">{saveError?'Penyimpanan gagal dimuat. Muat ulang halaman.':'Memuat Proyek...'}</span>
           </div>
         </div>
       );
@@ -307,6 +229,7 @@ export default function App() {
     if (ui.activeTab === 'mindmap') {
       return <CharacterMindMap />;
     }
+    if (ui.activeTab === 'continuity') return <ContinuityStudio nodes={nodesHook.nodes} meta={m} onScene={(id,scene)=>{if(!novelMetaHook.isGenerating)nodesHook.setNodes(prev=>prev.map(n=>n.id===id?{...n,scene}:n));}} onOpen={id=>{if(!novelMetaHook.isGenerating){nodesHook.setActiveChapterId(id);ui.setActiveTab('chapter');}}}/>;
     if (ui.activeTab === 'cloud') {
       return (
         <LocalWorkspace capture={snapshot} onRestore={handleRestoreLocal} busy={novelMetaHook.isGenerating} onBackup={handleBackup}        />
@@ -316,7 +239,7 @@ export default function App() {
         <div className={`flex-1 overflow-auto p-3 sm:p-6 lg:p-8 relative transition-all duration-500 ${ui.isZenMode ? 'bg-black' : ''}`}>
         <div className={`max-w-3xl mx-auto rounded-xl shadow-xl overflow-hidden relative transition-all duration-500 ${ui.isZenMode ? 'bg-black border-transparent' : 'bg-gray-800/30 border border-gray-700/50'}`}>
            
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-gray-700/30 text-xs text-gray-400"><span>{totalWords.toLocaleString('id-ID')} kata dalam novel</span><span role="status" className={saveError?'text-red-400':'text-emerald-400'}>{saveError?'Penyimpanan gagal — unduh backup':'Autosave aktif'}</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-gray-700/30 text-xs text-gray-400"><span>{chapterCount} bab · {totalWords.toLocaleString('id-ID')} kata dalam novel</span><span role="status" className={saveError?'text-red-400':'text-emerald-400'}>{saveError?'Penyimpanan gagal — unduh backup':'Autosave aktif'}</span></div>
             {m && (
              <div className="px-4 py-3 flex flex-wrap gap-3 items-center justify-between border-b border-gray-700/30">
                <div className="flex items-center gap-2">
@@ -375,6 +298,7 @@ export default function App() {
              </div>
            )}
 
+           <EditorToolbar editor={editor} disabled={novelMetaHook.isGenerating}/>
            <EditorContent editor={editor} className="fictify-manuscript min-h-[60vh]" />
            
            {novelMetaHook.isGenerating && (
@@ -396,7 +320,7 @@ export default function App() {
     const levelNodes = nodesHook.nodes.filter(n => n.parentId === parentId);
     const sortedNodes = [...levelNodes].sort(nodesHook.sortChapters);
 
-    return sortedNodes.map(node => {
+    return sortedNodes.filter(node=>!search.trim()||node.type==='folder'||node.title.toLowerCase().includes(search.toLowerCase())).map(node => {
       const isFolder = node.type === 'folder';
       const isSelected = ui.activeTab === 'chapter' && nodesHook.activeChapterId === node.id;
       const targetFolders = nodesHook.nodes.filter(n => n.type === 'folder' && canMove(nodesHook.nodes,node.id,n.id));
@@ -413,6 +337,7 @@ export default function App() {
           >
             <button
               onClick={() => {
+                if (novelMetaHook.isGenerating) return;
                 if (isFolder) {
                   nodesHook.toggleFolderExpand(node.id);
                 } else {
@@ -421,6 +346,7 @@ export default function App() {
                   }
                   nodesHook.setActiveChapterId(node.id);
                   ui.setActiveTab('chapter');
+                  ui.closeSidebar();
                 }
               }}
               className="flex-1 flex items-center gap-2 text-left truncate cursor-pointer"
@@ -450,6 +376,7 @@ export default function App() {
               
               <select
                 value={node.parentId || 'root'}
+                disabled={novelMetaHook.isGenerating}
                 onChange={(e) => {
                   const pId = e.target.value === 'root' ? null : e.target.value;
                   nodesHook.moveNode(node.id, pId);
@@ -465,16 +392,16 @@ export default function App() {
                 ))}
               </select>
 
-              <button onClick={(e) => { e.stopPropagation(); nodesHook.renameNode(node.id, node.title); ui.showToast('Nama berhasil diubah!'); }} className="p-1.5 lg:p-0.5 text-gray-500 hover:text-blue-400" title="Ubah Nama">
+              <button disabled={novelMetaHook.isGenerating} onClick={(e) => { e.stopPropagation(); nodesHook.renameNode(node.id, node.title); ui.showToast('Nama berhasil diubah!'); }} className="p-1.5 lg:p-0.5 text-gray-500 hover:text-blue-400" title="Ubah Nama">
                 <Pencil className="w-3.5 h-3.5 lg:w-3 lg:h-3" />
               </button>
-              <button onClick={(e) => { e.stopPropagation(); nodesHook.deleteNode(node.id, ui.showToast, novelMetaHook.novelMeta, novelMetaHook.saveNovelMeta); }} className="p-1.5 lg:p-0.5 text-gray-500 hover:text-red-400" title="Hapus">
+              <button disabled={novelMetaHook.isGenerating} onClick={(e) => { e.stopPropagation(); nodesHook.deleteNode(node.id, ui.showToast, novelMetaHook.novelMeta, novelMetaHook.saveNovelMeta); }} className="p-1.5 lg:p-0.5 text-gray-500 hover:text-red-400" title="Hapus">
                 <Trash2 className="w-3.5 h-3.5 lg:w-3 lg:h-3" />
               </button>
             </div>
           </div>
 
-          {isFolder && node.isExpanded && (
+          {isFolder && (node.isExpanded || search.trim()) && (
             <div className="mt-0.5">
               {renderTreeNodes(node.id, depth + 1)}
             </div>
@@ -486,42 +413,6 @@ export default function App() {
 
   return (
     <div className="fictify-shell flex h-dvh bg-[#0d1117] text-gray-200 font-sans overflow-hidden">
-      
-      {/* Ambient Background with gradient + starfield */}
-      <div className="relative" style={{ position: 'fixed', inset: 0, zIndex: -1 }}>
-        <div style={{
-          position: 'absolute', inset: 0,
-          background: 'linear-gradient(-45deg, #0f0c29, #1a1a3e, #16213e, #0f3460)',
-          backgroundSize: '400% 400%',
-          animation: 'gradBg 15s ease infinite',
-        }} />
-        <div className="light-star-field" style={{
-          position: 'absolute', inset: 0,
-          backgroundImage: `
-            radial-gradient(1px 1px at 20% 30%, rgba(255,255,255,0.7) 50%, transparent 50%),
-            radial-gradient(1px 1px at 40% 70%, rgba(255,255,255,0.5) 50%, transparent 50%),
-            radial-gradient(1.5px 1.5px at 60% 20%, rgba(255,255,255,0.8) 50%, transparent 50%),
-            radial-gradient(1px 1px at 80% 50%, rgba(255,255,255,0.6) 50%, transparent 50%),
-            radial-gradient(1px 1px at 10% 80%, rgba(255,255,255,0.4) 50%, transparent 50%),
-            radial-gradient(1.5px 1.5px at 90% 10%, rgba(255,255,255,0.7) 50%, transparent 50%),
-            radial-gradient(1px 1px at 30% 40%, rgba(255,255,255,0.5) 50%, transparent 50%),
-            radial-gradient(1px 1px at 70% 90%, rgba(255,255,255,0.6) 50%, transparent 50%),
-            radial-gradient(1px 1px at 50% 10%, rgba(255,255,255,0.4) 50%, transparent 50%),
-            radial-gradient(2px 2px at 35% 60%, rgba(255,255,255,0.9) 50%, transparent 50%)
-          `,
-        }} />
-        <style>{`
-          @keyframes gradBg { 0%{background-position:0% 50%} 50%{background-position:100% 50%} 100%{background-position:0% 50%} }
-          .light-star-field { mix-blend-mode: screen; }
-        `}</style>
-      </div>
-      
-      {/* Daily Writing Quote - subtle overlay */}
-      <div className="fixed bottom-24 right-4 z-10 max-w-[200px] hidden lg:block opacity-40 hover:opacity-70 transition-opacity duration-500">
-        <div className="daily-quote text-[10px] text-gray-400 italic leading-relaxed">
-          "Satu kata hari ini, satu halaman besok. Teruslah menulis."
-        </div>
-      </div>
       
       {/* Sidebar */}
       {!ui.isZenMode && (
@@ -553,7 +444,7 @@ export default function App() {
               </button>
             </div>
             
-            <div className="p-4 flex flex-col gap-5 flex-1">
+            <div className="p-4 flex flex-col gap-4 flex-1 min-h-0 overflow-y-auto">
               <nav className="space-y-1">
                 <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest mb-2 px-2">Memulai</h3>
                 <button 
@@ -604,12 +495,13 @@ export default function App() {
                 </button>
               </nav>
 
+              <button onClick={()=>{if(!novelMetaHook.isGenerating){ui.setActiveTab('continuity');ui.closeSidebar();}}} className="w-full rounded-lg border border-purple-500/20 px-3 py-2.5 text-left text-sm font-medium text-purple-300 hover:bg-purple-900/20">Timeline &amp; Kontinuitas</button>
               {/* Collapsible Story Tree Nodes */}
               <div>
                 <div className="flex items-center justify-between mb-2 px-2">
-                  <h3 className="text-[10px] font-bold text-gray-500 uppercase tracking-widest">Struktur Buku</h3>
+                  <h3 className="text-[10px] font-bold text-gray-400 uppercase tracking-widest">Struktur Buku</h3>
                   <div className="flex items-center gap-1.5">
-                    <button onClick={() => nodesHook.addFolder(null)} className="text-gray-500 hover:text-amber-500 transition-colors p-0.5" title="Tambah Folder">
+                    <button disabled={novelMetaHook.isGenerating} onClick={() => nodesHook.addFolder(null)} className="text-gray-500 hover:text-amber-500 transition-colors p-0.5" title="Tambah Folder">
                       <Folder className="w-3.5 h-3.5" />
                     </button>
                     <button onClick={() => addChapterWithSave(null)} className="text-gray-500 hover:text-purple-400 transition-colors p-0.5" title="Tambah Bab Baru">
@@ -619,6 +511,7 @@ export default function App() {
                 </div>
                 
                 <nav className="space-y-0.5 max-h-[220px] overflow-y-auto pr-1">
+                  <input aria-label="Cari bab" placeholder="Cari bab…" className="w-full mb-2 rounded-lg bg-gray-900 border border-gray-700 px-2 py-2 text-xs" value={search} onChange={e=>setSearch(e.target.value)}/>
                   {renderTreeNodes(null, 0)}
                 </nav>
               </div>
@@ -660,7 +553,7 @@ export default function App() {
       <div className="flex-1 min-w-0 min-h-0 flex flex-col pb-16 lg:pb-0">
         {/* Topbar */}
         {!ui.isZenMode && (
-          <div className="h-14 border-b border-gray-850 bg-gray-900/30 backdrop-blur flex items-center justify-between px-3 lg:px-6 shrink-0 relative z-30">
+          <div className="min-h-14 py-2 gap-2 flex-wrap border-b border-gray-800 bg-gray-900/60 flex items-center justify-between px-3 lg:px-6 shrink-0 relative z-30">
             <div className="flex items-center gap-3">
               <button
                 onClick={() => ui.setIsSidebarOpen(true)}
@@ -679,16 +572,17 @@ export default function App() {
                  ui.activeTab === 'outliner' ? 'Pembuat Kerangka Cerita AI' :
                  ui.activeTab === 'cover' ? 'Pembuat Sampul Buku AI' :
                  ui.activeTab === 'mindmap' ? 'Peta Hubungan Tokoh' :
+                 ui.activeTab === 'continuity' ? 'Timeline & Kontinuitas' :
                  ui.activeTab === 'cloud' ? 'Perpustakaan & cadangan' :
                  `Sedang Menulis: ${activeChapterTitle}`}
               </h2>
             </div>
-            <div className="flex items-center gap-1.5 lg:gap-3">
+            <div className="flex flex-wrap items-center gap-1.5 lg:gap-3">
               {ui.activeTab === 'chapter' && (
                 <button 
                   onClick={handleSpeak}
                   className={`flex items-center justify-center p-1.5 rounded-full transition-colors ${ui.isSpeaking ? 'bg-blue-500 text-white animate-pulse' : 'text-gray-400 hover:text-blue-400 hover:bg-blue-900/30'}`}
-                  title="Bacakan Cerita (Text-to-Speech)"
+                  title="Bacakan Cerita (Text-to-Speech)" aria-label="Bacakan cerita"
                 >
                   <Volume2 className="w-4 h-4" />
                 </button>
@@ -696,7 +590,7 @@ export default function App() {
               {ui.activeTab === 'chapter' && (
                 <button 
                   onClick={() => {
-                    const newGoalStr = prompt("Masukkan target kata menulis harian Anda:", ui.wordGoal.toString());
+                    const newGoalStr = prompt("Masukkan target kata per bab Anda:", ui.wordGoal.toString());
                     if (newGoalStr) {
                       const parsed = parseInt(newGoalStr);
                       if (!isNaN(parsed) && parsed > 0) {
@@ -706,7 +600,7 @@ export default function App() {
                     }
                   }}
                   className="hidden sm:flex items-center gap-2 bg-gray-900/80 pl-3 pr-2 py-1.5 rounded-lg text-xs text-gray-400 font-semibold border border-gray-850 relative overflow-hidden group cursor-pointer"
-                  title={`Klik untuk mengubah target harian. Saat ini: ${wordCount} / ${ui.wordGoal} kata`}
+                  title={`Klik untuk mengubah target bab. Saat ini: ${wordCount} / ${ui.wordGoal} kata`}
                 >
                   <Target className="w-3.5 h-3.5 text-yellow-500 animate-pulse relative z-10" />
                   <span className="relative z-10">{wordCount} / {ui.wordGoal}</span>
@@ -831,19 +725,7 @@ export default function App() {
       {/* Right AI Panel (Only visible in Editor mode) */}
       {!ui.isZenMode && ui.activeTab === 'chapter' && (() => {
         const getPreviousChapter = (): { title: string; content: string } | null => {
-          const list: StoryNode[] = [];
-          const traverse = (parentId: string | null) => {
-            const levelNodes = nodesHook.nodes.filter(n => n.parentId === parentId);
-            const sorted = [...levelNodes].sort(nodesHook.sortChapters);
-            sorted.forEach(node => {
-              if (node.type === 'folder') {
-                traverse(node.id);
-              } else {
-                list.push(node);
-              }
-            });
-          };
-          traverse(null);
+          const list=orderedChapters(nodesHook.nodes);
 
           const activeIndex = list.findIndex(ch => ch.id === nodesHook.activeChapterId);
           if (activeIndex > 0) {
@@ -881,7 +763,7 @@ export default function App() {
                   </svg>
                 </button>
               </div>
-              <AIPanel 
+              <AIPanel key={nodesHook.activeChapterId}
                 editor={editor} 
                 isGenerating={novelMetaHook.isGenerating} 
                 setIsGenerating={novelMetaHook.setIsGenerating} 
@@ -935,13 +817,13 @@ export default function App() {
                   <div className="text-[10px] text-gray-500 mt-0.5">Jumlah Bab</div>
                 </div>
                 <div className="bg-gray-800/50 rounded-xl p-3 text-center">
-                  <div className="text-2xl font-bold text-blue-400">{Object.keys(characters).length}</div>
+                  <div className="text-2xl font-bold text-blue-400">{characterCount}</div>
                   <div className="text-[10px] text-gray-500 mt-0.5">Karakter Cerita</div>
                 </div>
               </div>
               <div className="bg-gray-800/50 rounded-xl p-3">
                 <div className="flex justify-between text-xs text-gray-400 mb-2">
-                  <span>Target Harian</span>
+                  <span>Target Bab</span>
                   <span>{wordCount} / {ui.wordGoal} kata ({progressPercent.toFixed(0)}%)</span>
                 </div>
                 <div className="h-2 bg-gray-700 rounded-full overflow-hidden">

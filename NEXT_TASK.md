@@ -1,6 +1,6 @@
 # Next tasks
-1. Verify CI build of feat/local-first-studio; fix any type/build errors before merge.
-2. Browser regression: existing project migration (old localStorage/IndexedDB), first launch, edit/reload, switch projects, import legacy .fictify, restore, cover, chat, AI preview, chapter generation failures. Test small/mobile widths.
-3. Confirm migration preserves all text and local versions; test data quota failure and multi-tab behavior. Ensure AI output never applies to a different chapter/project.
-4. Unify remaining mirrored stores, add robust tests, implement timeline/continuity and publication exports in separate validated changes.
-5. Merge only after verified, retain rollback commit. No Supabase/cloud auth required.
+1. Check latest CI build and browser smoke test on feat/local-first-studio. Inspect failed step logs only; correct issues in a coherent follow-up if needed.
+2. If checks pass, test legacy browser project migration and import, live AI providers, generation failure/preview safety, mind map and cover, mobile editor UI. Do not claim live AI tested without credentials.
+3. Merge verified work to main when safe; verify Vercel deployment and retain rollback SHA.
+4. Subsequent major batch: durable offline app shell, richer memory retrieval and timeline, chapter-level revision diff, DOCX/EPUB exports, accessibility and performance testing.
+5. Continue without backend or mandatory account.

@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { WritingStyle } from '../utils/novelGenerator';
 
-type ActiveTab = 'world' | 'character' | 'chapter' | 'chat' | 'notes' | 'outliner' | 'cover' | 'cloud' | 'mindmap';
+type ActiveTab = 'world' | 'character' | 'chapter' | 'chat' | 'notes' | 'outliner' | 'cover' | 'cloud' | 'mindmap' | 'continuity';
 
 export function useUISettings() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('chapter');
@@ -9,7 +9,7 @@ export function useUISettings() {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [wordGoal, setWordGoal] = useState(() => {
     const saved = localStorage.getItem('fictify-word-goal');
-    return saved ? parseInt(saved) : 500;
+    const parsed=Number(saved); return Number.isFinite(parsed)&&parsed>0?parsed:500;
   });
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isRightPanelOpen, setIsRightPanelOpen] = useState(false);
