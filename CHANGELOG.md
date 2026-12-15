@@ -1,4 +1,6 @@
 # Changelog
+## Batch 4 — release fix candidate
+TypeScript memory narrowing, canonical HTML fingerprints, mobile accessibility/navigation test consistency, and regression gating. Pending CI and Vercel verification.
 ## Batch 4 — candidate
 Narrative Engine V2, three production modes, scene director, writer, critic/editor/review cycle, weighted quality report and evidence, source-bound canon memory, author approval and persisted drafts, first chapter generation, safe cancellation and truncation rejection, stricter outliner, copilot canon context, mobile drawer fix, mock narrative tests and multi-genre benchmark fixtures. Live literary benchmark not yet run.
 ## Batch 3 — candidate

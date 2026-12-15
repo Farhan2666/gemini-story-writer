@@ -21,9 +21,10 @@ jobs:
       - name: Install pinned browser smoke runner
         run: npm install --no-save --package-lock=false playwright@1.51.1
       - name: Install Chromium
+        id: chromium
         run: npx playwright install --with-deps chromium
       - name: Browser regressions
         run: node tests/browser-smoke.mjs
       - name: Narrative engine regressions (mock provider, no secrets)
-        if: success() || failure()
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' }}
         run: node tests/narrative-smoke.mjs

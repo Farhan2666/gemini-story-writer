@@ -50,6 +50,7 @@ try{
   await page.locator('input[type=file][accept=".fictify,.json"]').last().setInputFiles({name:'fixture.fictify',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(snapshot))});
   await waitUntil(async()=>{try{return (await db('fictify-novel-meta'))?.outlineId==='test-outline'}catch{return false}},'import did not commit');
   await editor.waitFor();
+  await page.getByRole('button',{name:'Buat draf bab',exact:true}).waitFor();
   await page.evaluate(()=>{sessionStorage.setItem('fictify-api-key','mock-fixture-key');localStorage.setItem('fictify-api-provider','gemini');localStorage.setItem('fictify-api-model','gemini-2.5-flash')});
   await page.getByRole('button',{name:'Balanced',exact:true}).click();
   await page.getByRole('button',{name:'Buat draf bab',exact:true}).click();
@@ -67,6 +68,9 @@ try{
   assert.ok((await db('fictify-novel-meta')).memoryRecords.opening.facts.some(f=>f.detail==='kunci perak'));
   console.log('PASS: balanced generation, persisted preview, opening chapter approval and source-backed memory');
 
+  // Reload an approved chapter containing quoted dialogue to exercise canonical HTML fingerprints.
+  await page.reload();await editor.waitFor();
+  await page.getByRole('button',{name:'Buat draf bab',exact:true}).waitFor();
   await page.getByRole('button',{name:'Fast',exact:true}).click();
   truncate=true;
   await page.getByRole('button',{name:'Buat draf bab',exact:true}).click();

@@ -12,3 +12,7 @@ Batch 4 candidate:
 - Benchmark fixtures (mystery, fantasy, romance, psychological horror), 10 chapters each; NOT executed with live AI. Human blind review and baseline comparison still required.
 Verification pending latest workflow. No live model test or publication guarantee. Keep main unchanged until green checks and risk review.
 Known limitations: memory extraction and scoring are model-dependent; token budgets and model compatibility vary; no semantic embeddings server; local repetition checks are heuristic; long historical rebuild requires extra calls; missing outline chapters block continuation until repaired. Browser storage is not permanent backup. No cloud accounts.
+
+
+## Batch 4 release fixes
+Vercel preview dpl_8KDPKhHzHYv4gbSKVTNMDTK24Hgc and CI 49454272904 failed on TS2322: an optional chapter memory record was assigned without a narrowing guard. Fixed explicit non-null check; normalize HTML entity serialization for chapter source fingerprints and generated HTML; correct mobile library accessible names and test selectors; prevent narrative tests running if build/browser installation failed. Added reload of approved chapter with quoted dialogue to narrative regression. No production change or passing result claimed until deployment/CI verified.

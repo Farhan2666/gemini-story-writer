@@ -104,7 +104,7 @@ try{
   await page.getByRole('heading',{name:'Perpustakaan novel',exact:true}).waitFor();
   await page.getByRole('button',{name:'Tulis',exact:true}).click();
   await editor.waitFor();
-  await page.getByRole('button',{name:'Novel',exact:true}).click();
+  await page.getByRole('button',{name:'Perpustakaan novel',exact:true}).click();
   await page.getByRole('heading',{name:'Perpustakaan novel',exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(errors,[]);

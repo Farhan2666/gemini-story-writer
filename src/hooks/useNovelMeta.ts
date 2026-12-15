@@ -15,7 +15,9 @@ import type { Editor } from '@tiptap/react';
 
 type SetNodes=React.Dispatch<React.SetStateAction<StoryNode[]>>;
 type ChapterAction=(editor:Editor|null,nodes:StoryNode[],activeId:string,setNodes:SetNodes,setActiveId:(id:string)=>void,showToast:(message:string)=>void)=>Promise<void>;
-const sourceNodes=(nodes:StoryNode[])=>nodes.map(n=>({id:n.id,parentId:n.parentId,type:n.type,title:n.title,content:n.content||'',outlineId:n.outlineId,outlineIndex:n.outlineIndex,scene:n.scene}));
+// HTML entities may be serialized differently by TipTap after reloading. Compare the same DOM representation.
+const canonicalHTML=(html:string)=>new DOMParser().parseFromString(html,'text/html').body.innerHTML;
+const sourceNodes=(nodes:StoryNode[])=>nodes.map(n=>({id:n.id,parentId:n.parentId,type:n.type,title:n.title,content:canonicalHTML(n.content||''),outlineId:n.outlineId,outlineIndex:n.outlineIndex,scene:n.scene}));
 async function sourceFingerprint(nodes:StoryNode[],meta:NovelMeta){
   const [brief,characters,world]=await Promise.all([getStoryBible(),buildCharacterContext(),buildWorldContext()]);
   return digest(JSON.stringify({workspace:activeWorkspaceId(),nodes:sourceNodes(nodes),outlineId:meta.outlineId,plot:meta.plotInduk,premise:meta.premise,target:meta.targetBabCount,complete:meta.isComplete,brief,characters,world}));
@@ -184,7 +186,7 @@ export function useNovelMeta(): UseNovelMetaReturn {
       const hash=await sourceFingerprint(baseNodes,initial);
       const records:Record<string,ChapterMemoryRecord>={};
       const missing:StoryNode[]=[];
-      for(const n of earlier){const rec=initial.memoryRecords?.[n.id];if(await validRecord(n,rec))records[n.id]=rec;else missing.push(n);}
+      for(const n of earlier){const rec=initial.memoryRecords?.[n.id];if(rec&&await validRecord(n,rec))records[n.id]=rec;else missing.push(n);}
       // Bound historical replay per operation. Checkpoint verified existing-chapter evidence, then let the user continue.
       for(let i=0;i<Math.min(missing.length,8);i++){
         controller.signal.throwIfAborted();
@@ -235,7 +237,7 @@ export function useNovelMeta(): UseNovelMetaReturn {
       if(draft.replaceId&&(!old||chapterProse(old).trim()))throw new Error('Bab pembuka sudah berisi naskah. Draf tidak akan menimpanya.');
       if(!m.plotInduk[draft.outlineIndex]||m.isComplete)throw new Error('Kerangka telah berubah.');
       const id=old?.id||'ch-gen-'+Date.now()+'-'+draft.outlineIndex;
-      const html=draft.text.split(/\n+/).filter(p=>p.trim()).map(p=>'<p>'+escapeHTML(p)+'</p>').join('');
+      const html=canonicalHTML(draft.text.split(/\n+/).filter(p=>p.trim()).map(p=>'<p>'+escapeHTML(p)+'</p>').join(''));
       const chapter:StoryNode={...old,id,title:draft.title,type:'chapter',parentId:old?.parentId??null,content:html,outlineId:m.outlineId,outlineIndex:draft.outlineIndex,quality:draft.quality};
       setStage('Mengindeks fakta bab yang disetujui');
       const record=await extractMemory(chapter,{signal:controller.signal,settings:getAISettings()});

@@ -551,7 +551,7 @@ export default function App() {
           </div>
 
           <div className="p-3 border-t border-gray-800 bg-gray-950 shrink-0">
-            <button onClick={() => { ui.setActiveTab('cloud'); ui.setIsRightPanelOpen(false);ui.closeSidebar(); }}
+            <button aria-label="Perpustakaan novel" onClick={() => { ui.setActiveTab('cloud'); ui.setIsRightPanelOpen(false);ui.closeSidebar(); }}
               className="w-full flex items-center gap-3 p-3 rounded-xl border border-gray-800 hover:border-purple-500/50 bg-gray-900/50 text-left">
               <DatabaseBackup className="w-5 h-5 text-purple-400 shrink-0" />
               <span className="flex-1 min-w-0"><span className="block text-sm font-semibold">Perpustakaan novel</span><span className="block text-xs text-gray-400">Lokal · tanpa akun</span></span>
