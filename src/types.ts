@@ -8,6 +8,7 @@ export interface StoryNode {
   outlineIndex?: number;
   outlineId?: string;
   scene?: SceneInfo;
+  quality?: ChapterQuality;
 }
 
 export interface SceneInfo {
@@ -42,6 +43,13 @@ export interface NovelLoreState {
   recent_events_summary: string;
 }
 
+export type NarrativeMode='fast'|'balanced'|'professional';
+export type CanonKind='event'|'location'|'health'|'inventory_add'|'inventory_remove'|'relationship'|'knowledge'|'thread_open'|'thread_resolved'|'rule'|'motivation';
+export interface CanonFact {kind:CanonKind;entity:string;detail:string;quote:string}
+export interface ChapterMemoryRecord {hash:string;summary:string;facts:CanonFact[];chapterId:string}
+export interface QualityFinding {aspect:string;severity:'high'|'medium'|'low';quote:string;finding:string;suggestion:string}
+export interface ChapterQuality {mode:NarrativeMode;words:number;target:number;flags:string[];scores:Record<string,number>|null;score:number|null;findings:QualityFinding[];reviewed:boolean;revisionApplied:boolean;requests:number;reviewedAt:string}
+export interface NarrativeDraft {id:string;workspaceId:string;sourceHash:string;anchorId:string;replaceId?:string;outlineIndex:number;title:string;text:string;plan:string;quality:ChapterQuality}
 export interface NovelMeta {
   premise: string;
   targetBabCount: number;
@@ -52,6 +60,8 @@ export interface NovelMeta {
   loreState: NovelLoreState;
   memoryStale?: boolean;
   outlineId?: string;
+  memoryRecords?:Record<string,ChapterMemoryRecord>;
+  pendingDraft?:NarrativeDraft;
 }
 
 export interface Character {

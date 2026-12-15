@@ -1,6 +1,6 @@
 # Next tasks
-1. Inspect newest workflow run for Batch 3; previous build passed and runner installation was the blocker. Fix only actual build/regression issues as a coherent quality follow-up; do not mark as released before checks.
-2. Test new Story Bible/outline/editor revisions using mock AI then real BYOK providers; cover old browser migration, corrupt import, storage quota, two-tab behavior.
-3. Verify exported EPUB with epubcheck and real readers and DOCX with Word/LibreOffice; check offline first-load/install/update.
-4. After build and browser tests pass and risk review, merge into main; confirm live deployment and rollback point.
-5. Next major feature batch: chapter-specific revision history/diff, richer scene/volume hierarchy, productivity dashboard, memory index and quality review, multiple chapter generation with approval, complete light theme and accessibility.
+1. Inspect Batch 4 CI (build, mobile/browser regressions, mock narrative tests). Fix concrete failures as one quality follow-up, not one push per isolated bug.
+2. Run live-provider benchmark with user-owned key across four genres, compare Batch 3 vs Batch 4 at same model/settings, and collect human blind review. Do not treat self-scored AI as publishability proof. Verify long novels (50-100+ chapters), omitted or contradictory extracted facts and quote validation.
+3. Test provider-specific token parameters, generation timeout/cancel, quota failures, old-project migration, draft rejection on workspace/outline changes, EPUB/DOCX readers. No secrets in GitHub.
+4. When checks pass, review and merge to main; verify deployment, keep rollback SHA.
+5. Next batch: chapter-specific revision diff, actual scene hierarchy and manual ordering, narrative alternatives, chapter queue with approval, richer canon editor and memory review, analytics, provider/model compatibility and accessibility.

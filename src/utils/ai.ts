@@ -11,12 +11,24 @@ export interface AISettings {
 
 // BYOK: never embed a shared secret in the public Vite bundle.
 const FALLBACK_GEMINI_KEY = '';
-async function fetchAI(url: string, init: RequestInit) {
+export interface AIRequestOptions {signal?:AbortSignal;maxOutputTokens?:number;settings?:AISettings}
+async function fetchAI(url: string, init: RequestInit, signal?:AbortSignal) {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 120000);
-  try { return await fetch(url, {...init,signal:controller.signal}); }
-  catch (error) { if (controller.signal.aborted) throw new Error('Permintaan AI terlalu lama. Coba kembali.'); throw error; }
-  finally { clearTimeout(timer); }
+  const abort=()=>controller.abort();
+  if(signal?.aborted)throw new DOMException('Proses AI dibatalkan.','AbortError');
+  signal?.addEventListener('abort',abort,{once:true});
+  const timer = setTimeout(abort, 120000);
+  try {
+    const response=await fetch(url,{...init,signal:controller.signal});
+    // Keep timeout/cancellation active until the full response body is received.
+    return new Response(await response.arrayBuffer(),{status:response.status,statusText:response.statusText,headers:response.headers});
+  }
+  catch (error) { if(signal?.aborted)throw new DOMException('Proses AI dibatalkan.','AbortError');if(controller.signal.aborted)throw new Error('Permintaan AI terlalu lama. Coba kembali.');throw error; }
+  finally { clearTimeout(timer);signal?.removeEventListener('abort',abort); }
+}
+function assertComplete(reason:unknown,provider:string) {
+  if(reason==='MAX_TOKENS'||reason==='length')throw new Error('Jawaban AI terpotong oleh batas token. Pilih model dengan output lebih panjang atau pendekkan target bab.');
+  if(reason && reason!=='STOP'&&reason!=='stop')throw new Error('Jawaban '+provider+' tidak selesai secara normal ('+String(reason)+'). Hasil tidak diterapkan.');
 }
 
 // Mengambil pengaturan aktif dari localStorage dengan fallback ke .env.local
@@ -171,9 +183,11 @@ export async function generateAIContent(
   messages: AIMessage[],
   temperature: number = 0.7,
   systemInstruction?: string,
-  jsonMode: boolean = false
+  jsonMode: boolean = false,
+  options:AIRequestOptions={}
 ): Promise<string> {
-  const { provider, apiKey, model } = getAISettings();
+  const { provider, apiKey, model } = options.settings||getAISettings();
+  options.signal?.throwIfAborted();
 
   if (!apiKey.trim()) {
     throw new Error('Kunci API belum diatur! Silakan buka menu Pengaturan API di pojok kiri bawah sidebar.');
@@ -191,7 +205,7 @@ export async function generateAIContent(
 
       const body: Record<string, any> = {
         contents: payloadContents,
-        generationConfig: { temperature }
+        generationConfig: { temperature, ...(options.maxOutputTokens?{maxOutputTokens:options.maxOutputTokens}:{}) }
       };
 
       if (jsonMode) {
@@ -208,7 +222,7 @@ export async function generateAIContent(
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': apiKey },
         body: JSON.stringify(body)
-      });
+      },options.signal);
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
@@ -216,6 +230,7 @@ export async function generateAIContent(
       }
 
       const data = await response.json();
+      assertComplete(data.candidates?.[0]?.finishReason,provider);
       const reply = data.candidates?.[0]?.content?.parts?.map((p: {text?: string; thought?: boolean}) => p.thought ? '' : p.text || '').join('');
       if (!reply) throw new Error('API Gemini tidak mengembalikan konten teks.');
 
@@ -250,7 +265,8 @@ export async function generateAIContent(
       const requestBody: Record<string, any> = {
         model: model,
         messages: payloadMessages,
-        temperature
+        temperature,
+        ...(options.maxOutputTokens?{max_tokens:options.maxOutputTokens}:{})
       };
 
       if (jsonMode && (provider === 'openai' || provider === 'deepseek' || provider === 'groq')) {
@@ -261,7 +277,7 @@ export async function generateAIContent(
         method: 'POST',
         headers: headers,
         body: JSON.stringify(requestBody)
-      });
+      },options.signal);
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}));
@@ -269,6 +285,7 @@ export async function generateAIContent(
       }
 
       const data = await response.json();
+      assertComplete(data.choices?.[0]?.finish_reason,provider);
       const reply = data.choices?.[0]?.message?.content;
       if (!reply) throw new Error('API tidak mengembalikan konten teks.');
 
@@ -278,6 +295,7 @@ export async function generateAIContent(
       return reply;
     }
   } catch (error: any) {
+    if(options.signal?.aborted)throw new DOMException('Proses AI dibatalkan.','AbortError');
     console.error('AI Generation error:', error);
     throw new Error(error.message || 'Terjadi kegagalan komunikasi dengan asisten AI.');
   }

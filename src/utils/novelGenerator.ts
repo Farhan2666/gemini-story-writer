@@ -79,12 +79,12 @@ export async function generatePlotOutline(premise: string, targetBabCount: numbe
   const characterContext = await buildCharacterContext();
   const worldContext = await buildWorldContext();
 
-  const systemPrompt = `Author's writing brief: ${await writingBrief()}\nYou are a master narrative designer. Generate a plot outline for a novel. You must output a valid JSON object where each key represents a chapter (e.g., 'chapter_1') and the value matches this exact interface: { title: string, chapter_type: 'Action/Scene' | 'Reaction/Sequel', story_beat: string, goal: string, ending: string }. 
+  const systemPrompt = `Author's writing brief: ${await writingBrief()}\nYou are a master narrative designer. Generate a plot outline for a novel. You must output a valid JSON object where each key represents a chapter (e.g., 'chapter_1') and the value matches this exact interface: { title: string, chapter_type: 'Action/Scene' | 'Reaction/Sequel', story_beat: string, goal: string, ending: string, arc: string }. 
 STRICT RULES:
 1. Map out the story beats logically across the total requested chapters (e.g., Setup, Inciting Incident, Midpoint, Climax, Resolution).
 2. Choose the chapter type according to narrative needs. Vary pacing organically; do not force alternating chapter types or artificial cliffhangers.
-3. Generate exactly ${targetBabCount} chapters.
-4. CRITICAL RULE: You MUST detect the language of the user's provided PREMISE and write all creative content (titles, story beats, goals, and endings) in that EXACT SAME LANGUAGE. However, you MUST keep the JSON keys strictly in English (title, chapter_type, story_beat, goal, ending).`;
+3. Generate exactly ${targetBabCount} chapters. Use an arc label for each chapter. Every chapter needs a specific goal and consequence; do not use generic placeholders.
+4. CRITICAL RULE: Follow explicit language in the author's writing brief; otherwise detect the language of the user's provided PREMISE and write all creative content (titles, story beats, goals, and endings) in that EXACT SAME LANGUAGE. However, you MUST keep the JSON keys strictly in English (title, chapter_type, story_beat, goal, ending, arc).`;
 
   const contextBlock = [
     characterContext ? `CHARACTERS:\n${characterContext}` : '',
@@ -106,13 +106,14 @@ STRICT RULES:
   const entries: ChapterMeta[] = [];
 
   if (Array.isArray(parsed)) {
-    parsed.forEach((ch: any, i: number) => {
+    parsed.forEach((ch: any) => {
       entries.push({
-        title: ch.title || `Bab ${i + 1}`,
-        chapter_type: ch.chapter_type === "Reaction/Sequel" ? "Reaction/Sequel" : "Action/Scene",
-        story_beat: ch.story_beat || "Rising Action",
-        goal: ch.goal || "",
-        ending: ch.ending || (i % 2 === 0 ? "Disaster — komplikasi tak terduga menggagalkan rencana." : "Decision — karakter mengambil keputusan baru."),
+        title: typeof ch?.title==='string'?ch.title:'',
+        chapter_type: ch?.chapter_type === "Reaction/Sequel" ? "Reaction/Sequel" : "Action/Scene",
+        story_beat: typeof ch?.story_beat==='string'?ch.story_beat:'',
+        arc: typeof ch?.arc==='string'?ch.arc:'',
+        goal: typeof ch?.goal==='string'?ch.goal:'',
+        ending: typeof ch?.ending==='string'?ch.ending:'',
       });
     });
   } else if (typeof parsed === 'object' && parsed !== null) {
@@ -121,21 +122,22 @@ STRICT RULES:
       const numB = parseInt(b.replace(/\D/g, ''), 10);
       return (isNaN(numA) ? 0 : numA) - (isNaN(numB) ? 0 : numB);
     });
-    sortedKeys.forEach((key, i) => {
+    sortedKeys.forEach((key) => {
       const ch = parsed[key];
       entries.push({
-        title: ch.title || `Bab ${i + 1}`,
-        chapter_type: ch.chapter_type === "Reaction/Sequel" ? "Reaction/Sequel" : "Action/Scene",
-        story_beat: ch.story_beat || "Rising Action",
-        goal: ch.goal || "",
-        ending: ch.ending || (i % 2 === 0 ? "Disaster — komplikasi tak terduga menggagalkan rencana." : "Decision — karakter mengambil keputusan baru."),
+        title: typeof ch?.title==='string'?ch.title:'',
+        chapter_type: ch?.chapter_type === "Reaction/Sequel" ? "Reaction/Sequel" : "Action/Scene",
+        story_beat: typeof ch?.story_beat==='string'?ch.story_beat:'',
+        arc: typeof ch?.arc==='string'?ch.arc:'',
+        goal: typeof ch?.goal==='string'?ch.goal:'',
+        ending: typeof ch?.ending==='string'?ch.ending:'',
       });
     });
   } else {
     throw new Error("Format balasan AI tidak sesuai: bukan array atau object.");
   }
 
-  if (entries.length !== targetBabCount || entries.some(e => typeof e.title !== 'string' || typeof e.goal !== 'string' || !e.goal.trim() || typeof e.ending !== 'string' || !e.ending.trim())) {
+  if (entries.length !== targetBabCount || entries.some(e => !e.title.trim() || !e.story_beat.trim() || typeof e.goal !== 'string' || !e.goal.trim() || typeof e.ending !== 'string' || !e.ending.trim())) {
     throw new Error('Outline AI belum lengkap. Coba jumlah bab lebih kecil atau model lain.');
   }
 

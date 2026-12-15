@@ -1,0 +1,69 @@
+{
+  "description": "Manual live-model literary benchmark; fixtures and scoring protocol, not generated results.",
+  "wordTarget": 1500,
+  "chaptersPerGenre": 10,
+  "genres": [
+    {
+      "genre": "Misteri",
+      "premise": "Penjaga arsip menemukan lima surat yang tanggalnya mendahului peristiwa yang ditulis. Setiap surat memuat petunjuk, salah satunya menyesatkan.",
+      "checks": [
+        "Petunjuk ditanam sebelum payoff",
+        "POV tidak mengetahui fakta yang belum ditemukan",
+        "Penyelesaian berasal dari bukti"
+      ]
+    },
+    {
+      "genre": "Fantasi",
+      "premise": "Penyembuh kehilangan satu ingatan setiap kali menggunakan sihir. Ia harus memilih ingatan mana yang dikorbankan untuk menyelamatkan kota.",
+      "checks": [
+        "Harga sihir konsisten",
+        "Konsekuensi emosional kumulatif",
+        "Konflik tidak selesai lewat kekuatan tanpa setup"
+      ]
+    },
+    {
+      "genre": "Romansa",
+      "premise": "Dua penerjemah bersaing untuk menerjemahkan surat lama yang ternyata berkaitan dengan keluarga mereka.",
+      "checks": [
+        "Chemistry dan subteks",
+        "Perubahan hubungan bertahap",
+        "Konflik berasal dari pilihan karakter"
+      ]
+    },
+    {
+      "genre": "Horor psikologis",
+      "premise": "Penghuni rumah susun mendapati ketukan di dinding mengikuti suara rekaman yang belum pernah ia buat.",
+      "checks": [
+        "Ketegangan meningkat tanpa repetisi",
+        "Ruang dan waktu konsisten",
+        "Ambiguitas tidak menjadi plot hole"
+      ]
+    }
+  ],
+  "evaluation": {
+    "blindReview": true,
+    "scoreScale": "0–100 per rubric; compare against baseline in same model and settings, not publishing certification",
+    "weights": {
+      "continuity": 20,
+      "prose": 15,
+      "character": 15,
+      "dialogue": 15,
+      "pacing": 10,
+      "emotion": 10,
+      "originality": 10,
+      "grammar": 5
+    },
+    "record": [
+      "provider/model",
+      "mode",
+      "chapter word counts",
+      "API calls",
+      "review findings and exact quotes",
+      "human review notes",
+      "continuity error count",
+      "revision changes",
+      "author acceptance"
+    ],
+    "status": "NOT RUN — requires live provider API and human review"
+  }
+}

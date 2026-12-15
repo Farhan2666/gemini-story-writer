@@ -1,17 +1,14 @@
-# FICTIFY checkpoint — Batch 3
+# FICTIFY checkpoint — Batch 4
 Date: 2026-12-15 (Asia/Jakarta)
 Branch feat/local-first-studio. Production remains a936d0764b8ace5831dcf3ffc510d8803599b150 until verified merge.
-Base batch 2: ffa736130b5a6b54561f9bb94b286d1ed1d459af. CI run 49447617923: npm ci and TypeScript/Vite build PASS; Playwright Chromium setup FAIL because ubuntu-latest resolved to unsupported ubuntu-26.04. Browser tests were skipped.
-Batch 3 candidate:
-- Pin runner Ubuntu 24.04; retain pinned Playwright. Extend smoke test with literal find/replace, ZIP checks for EPUB/DOCX, and offline reload.
-- Story Bible stored in IndexedDB and backed up per workspace; writing brief, genre, reader, language, POV/tense, approximate target length, user style examples and custom rules, manually tracked narrative promises/payoffs.
-- Character profiles include personality, motivation, weakness, speech, secrets, character arc. Author controls remain editable.
-- Relevance-ranked local story memory includes recent and matching older chapters under a budget; no vector server or model training. Used by chapter generation, AI copilot and chat. Excludes later chapters from writer's context. Editing summarized chapters invalidates stale summaries.
-- Outline preview before creation; edit existing outline and arc/volume labels without replacing manuscript.
-- Selected-text AI revision, before/after preview, full-project recovery snapshot before applying, chapter-bound preview, reset undo history between chapters.
-- Literal search/replace across chapters, backup before replacement; does not match across separate formatted text nodes.
-- Local native EPUB3 and DOCX package generation (basic prose formatting, no advanced typesetting, needs reader validation).
-- Build-generated service worker caches versioned static app assets, not external AI requests; web manifest, offline indicator, no remote font dependency. Installation browser-dependent and first online visit required.
-- Refined editor surface and mobile navigation; removed obsolete cloud claims in page metadata.
-Verification pending new CI. No live provider or reader compatibility verified. No merge before build and browser regression pass.
-Constraints: local browser data can be cleared; external AI/cover requests need internet. No backend, signup, or shared API key. Legacy files retained. 
+Base: 12cec3245ab55ed263695cbb511e076385a27649. Batch 3 CI run 49451406113: build and Chromium installation passed. Browser smoke passed autosave/reload, timeline/backup, isolated projects, find/replace, EPUB/DOCX ZIP validation, offline reload and concurrent-tab protection. Last mobile drawer library click failed (bottom nav stacking/visibility suspected).
+User decision: prioritize professional narrative quality, local-only, BYOK, major batch commits.
+Batch 4 candidate:
+- Narrative Engine V2 Fast/Balanced/Professional modes. Author brief, causal scene planning in Professional, complete chapter drafting, local word-count/repetition/markup/end checks, eight weighted AI rubric scores and evidence-validated findings, optional editorial revision and second critic. Keep original if review criteria regress; report failures rather than fabricate scores. Scores are subjective, not publishing certification.
+- Opening placeholder now generates its own draft instead of skipping first chapter. Pending draft stored in NovelMeta/IndexedDB and backups, separate from manuscript. Author explicitly approves; source fingerprint binds workspace, original manuscript, outline, bible, characters and world. Stale draft rejected. Approved chapter and extracted memory committed atomically; provider or memory failure leaves pending draft.
+- Source-bound chapter memory with SHA-256 of prose and exact evidence quotations, fact types for location/health/inventory/relationships/knowledge/mysteries/rules/events/motivation. Replay prior evidence to derive lore instead of resetting to last chapter. Cache valid chapters; checkpoint up to eight missing records per operation. Editing/deleting invalidates affected records and quality; old facts are retrieved by relevance. AI extraction remains imperfect; exact quotation validates existence, not interpretation. All stored locally.
+- Provider timeout covers body, abort signals, explicit output token budget, reject non-normal finish reasons and truncation. No automatic provider fallback. Mock tests cover cancel, truncated output, draft persistence and approval, stale draft, replay and three modes.
+- Stricter outline validation, arc label, language instructions; copilot uses source-backed evidence when available. Mobile drawer z-index, bottom nav and pointer-event fix. Additional backup import shape guards.
+- Benchmark fixtures (mystery, fantasy, romance, psychological horror), 10 chapters each; NOT executed with live AI. Human blind review and baseline comparison still required.
+Verification pending latest workflow. No live model test or publication guarantee. Keep main unchanged until green checks and risk review.
+Known limitations: memory extraction and scoring are model-dependent; token budgets and model compatibility vary; no semantic embeddings server; local repetition checks are heuristic; long historical rebuild requires extra calls; missing outline chapters block continuation until repaired. Browser storage is not permanent backup. No cloud accounts.

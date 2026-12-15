@@ -1,6 +1,6 @@
 import { get, set, setMany, del, keys, update } from 'idb-keyval';
 import { KEYS, getNodes, getNovelMeta, getCharacters, getWorldview, getNotes, getRelationships, getMindmapPositions, getBookCover } from './storage';
-import type { StoryNode, NovelMeta, Character, Relationship, SceneInfo } from '../types';
+import type { StoryNode, NovelMeta, Character, Relationship, SceneInfo,ChapterQuality,NarrativeDraft } from '../types';
 import { BIBLE_KEY,normalizeBible,getStoryBible } from './storyBible';
 import type { StoryBible } from './storyBible';
 
@@ -71,6 +71,16 @@ export function canMove(nodes: StoryNode[], id: string, parent: string | null): 
   }
   return true;
 }
+function validQuality(q:unknown):q is ChapterQuality {
+  if(!q||typeof q!=='object')return false;
+  const x=q as ChapterQuality;
+  return ['fast','balanced','professional'].includes(x.mode)&&Number.isFinite(x.words)&&Number.isFinite(x.target)&&Number.isFinite(x.requests)&&Array.isArray(x.flags)&&x.flags.every(f=>typeof f==='string')&&(x.score===null||(typeof x.score==='number'&&x.score>=0&&x.score<=100))&&(x.scores===null||!!x.scores&&typeof x.scores==='object')&&Array.isArray(x.findings)&&x.findings.every(f=>f&&typeof f.aspect==='string'&&['high','medium','low'].includes(f.severity)&&typeof f.quote==='string'&&typeof f.finding==='string'&&typeof f.suggestion==='string');
+}
+function validDraft(value:unknown):value is NarrativeDraft {
+  if(!value||typeof value!=='object')return false;
+  const d=value as NarrativeDraft;
+  return [d.id,d.workspaceId,d.sourceHash,d.anchorId,d.title,d.text,d.plan].every(x=>typeof x==='string')&&d.text.length<=200000&&Number.isInteger(d.outlineIndex)&&d.outlineIndex>=0&&(d.replaceId===undefined||typeof d.replaceId==='string')&&validQuality(d.quality);
+}
 export function normalizeProject(input: unknown): ProjectSnapshot {
   if (!input || typeof input !== 'object') throw new Error('Format proyek tidak valid.');
   const raw = input as Record<string, unknown>;
@@ -82,7 +92,7 @@ export function normalizeProject(input: unknown): ProjectSnapshot {
         !['folder','chapter'].includes(n.type) || (n.content != null && typeof n.content !== 'string') ||
         (n.parentId != null && typeof n.parentId !== 'string')) throw new Error('Struktur bab tidak valid atau ID duplikat.');
     ids.add(n.id);
-    return { ...n, parentId:n.parentId ?? null, content:n.type === 'chapter' ? safeHTML(n.content || '') : undefined, scene:n.type==='chapter' && n.scene ? normalizeScene(n.scene):undefined };
+    return { ...n, parentId:n.parentId ?? null, content:n.type === 'chapter' ? safeHTML(n.content || '') : undefined, scene:n.type==='chapter' && n.scene ? normalizeScene(n.scene):undefined, quality:validQuality(n.quality)?n.quality:undefined };
   });
   if (!nodes.some(n=>n.type==='chapter')) nodes.push({id:crypto.randomUUID(),title:'Bab 1',type:'chapter',parentId:null,content:''});
   if (nodes.some(n => !canMove(nodes,n.id,n.parentId))) throw new Error('Struktur folder tidak valid atau melingkar.');
@@ -91,6 +101,11 @@ export function normalizeProject(input: unknown): ProjectSnapshot {
       !Number.isInteger(meta.targetBabCount) || meta.generatedBabCount < 0 || meta.targetBabCount < 1 ||
       !meta.loreState || !Array.isArray(meta.loreState.character_status) || !Array.isArray(meta.loreState.unresolved_mysteries))) {
     throw new Error('Metadata novel tidak valid.');
+  }
+  if(meta){
+    if(!meta.chapterSummaries||typeof meta.chapterSummaries!=='object'||Array.isArray(meta.chapterSummaries))meta.chapterSummaries={};
+    if(meta.pendingDraft&&!validDraft(meta.pendingDraft))throw new Error('Draf tertunda pada file proyek tidak valid.');
+    if(meta.memoryRecords&&(!meta.memoryRecords||typeof meta.memoryRecords!=='object'||Array.isArray(meta.memoryRecords)))meta.memoryRecords={};
   }
   const characters = Array.isArray(raw.characters) ? raw.characters.filter(c => c && typeof c.id === 'string' && typeof c.name === 'string') as Character[] : [];
   const relationships = Array.isArray(raw.relationships) ? raw.relationships.filter(r => r && characters.some(c => c.id === r.fromId) && characters.some(c => c.id === r.toId)) as Relationship[] : [];

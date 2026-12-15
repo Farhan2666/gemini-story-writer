@@ -100,7 +100,11 @@ try{
   console.log('PASS: concurrent tab protection');
   await page.setViewportSize({width:390,height:844});
   await page.getByRole('button',{name:'Buka menu'}).click();
-  await page.getByRole('button',{name:/Perpustakaan novel/}).click();
+  await page.getByTestId('studio-sidebar').getByRole('button',{name:'Perpustakaan novel',exact:true}).click();
+  await page.getByRole('heading',{name:'Perpustakaan novel',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Tulis',exact:true}).click();
+  await editor.waitFor();
+  await page.getByRole('button',{name:'Novel',exact:true}).click();
   await page.getByRole('heading',{name:'Perpustakaan novel',exact:true}).waitFor();
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
   assert.deepEqual(errors,[]);

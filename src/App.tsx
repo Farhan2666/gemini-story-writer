@@ -13,6 +13,9 @@ import {
 
 import AIPanel from './components/AIPanel';
 import EditorToolbar from './components/EditorToolbar';
+import NarrativePanel from './components/NarrativePanel';
+import { chapterProse } from './utils/canonicalMemory';
+import type {NarrativeMode} from './types';
 import ManuscriptSearch,{replaceTextInHTML} from './components/ManuscriptSearch';
 import { exportBook } from './utils/bookExport';
 import { orderedChapters,manuscriptHTML,manuscriptText,downloadManuscript,printManuscript } from './utils/publication';
@@ -46,6 +49,8 @@ export default function App() {
   const [projectTitle,setProjectTitle]=useState('Novel Saya');
   const [characterCount,setCharacterCount]=useState(0);
   const [search,setSearch]=useState('');
+  const [narrativeMode,setNarrativeMode]=useState<NarrativeMode>(()=>{const v=localStorage.getItem('fictify-narrative-mode');return v==='fast'||v==='professional'?v:'balanced';});
+  useEffect(()=>{try{localStorage.setItem('fictify-narrative-mode',narrativeMode);}catch{/* optional setting */}},[narrativeMode]);
   const [online,setOnline]=useState(navigator.onLine);
   useEffect(()=>{const change=()=>setOnline(navigator.onLine);window.addEventListener('online',change);window.addEventListener('offline',change);return()=>{window.removeEventListener('online',change);window.removeEventListener('offline',change);};},[]);
   useEffect(()=>{void listWorkspaces().then(w=>setProjectTitle(w.find(x=>x.id===activeWorkspaceId())?.title||'Novel Saya')).catch(()=>{});void getCharacters().then(c=>setCharacterCount(c.length)).catch(()=>{});},[ui.activeTab]);
@@ -84,8 +89,8 @@ export default function App() {
           editor.commands.setContent(activeCh.content || '', { emitUpdate: false });
           // Never allow Undo from the previous chapter to overwrite this chapter.
           editor.view.updateState(EditorState.create({schema:editor.schema,doc:editor.state.doc,plugins:editor.state.plugins}));
-          setLiveWords(editor.getText().trim().split(/\s+/).filter(Boolean).length);
         }
+        setLiveWords(editor.getText().trim().split(/\s+/).filter(Boolean).length);
       }
     }
   }, [nodesHook.activeChapterId, editor, nodesHook.nodes, nodesHook.isLoaded]);
@@ -131,14 +136,14 @@ export default function App() {
     try {
     await saveLocalRevision(await captureProject(before,novelMetaHook.novelMeta),'Sebelum Find & Replace');
     if(loadedChapter.current!==initialId||editor.getHTML()!==initial||JSON.stringify(currentNodes())!==JSON.stringify(before))throw new Error('Naskah berubah. Ulangi pencarian.');
-    const next=before.map(n=>n.type==='chapter'?{...n,content:replaceTextInHTML(n.content||'',query,value,sensitive).html}:n);
+    const next=before.map(n=>{if(n.type!=='chapter')return n;const changed=replaceTextInHTML(n.content||'',query,value,sensitive);return changed.count?{...n,content:changed.html,quality:undefined}:n;});
     const active=next.find(n=>n.id===loadedChapter.current);
     await persistNodes(next);
     try{localStorage.removeItem('fictify-editor-recovery')}catch{/* saved in IndexedDB */}
     if(active)editor.commands.setContent(active.content||'',{emitUpdate:false});
     nodesHook.setNodes(next);
     setLiveWords(editor.getText().trim().split(/\s+/).filter(Boolean).length);
-    if(novelMetaHook.novelMeta)novelMetaHook.saveNovelMeta({...novelMetaHook.novelMeta,memoryStale:true,chapterSummaries:{}});
+    if(novelMetaHook.novelMeta){const meta=novelMetaHook.novelMeta;const records={...meta.memoryRecords},summaries={...meta.chapterSummaries};for(const n of next){if(before.find(b=>b.id===n.id)?.content!==n.content){delete records[n.id];delete summaries[n.id];}}novelMetaHook.saveNovelMeta({...meta,memoryStale:true,chapterSummaries:summaries,memoryRecords:records});}
     }finally{novelMetaHook.setIsGenerating(false);}
   };
   const snapshotRef=useRef(snapshot);
@@ -242,7 +247,7 @@ export default function App() {
     if (ui.activeTab === 'outliner') {
       return <Outliner
         existing={m}
-        onUpdate={(premise,plotInduk)=>{if(m&&!novelMetaHook.isGenerating){novelMetaHook.saveNovelMeta({...m,premise,plotInduk});ui.showToast('Kerangka diperbarui tanpa mengubah naskah.');}}}
+        onUpdate={(premise,plotInduk)=>{if(m&&!novelMetaHook.isGenerating&&!m.pendingDraft){novelMetaHook.saveNovelMeta({...m,premise,plotInduk});ui.showToast('Kerangka diperbarui tanpa mengubah naskah.');}else if(m?.pendingDraft)ui.showToast('Selesaikan atau buang draf sebelum mengubah kerangka.');}}
         writingStyle={ui.writingStyle}
         onWritingStyleChange={ui.setWritingStyle}
         onPlotGenerated={(premise, plotInduk) =>
@@ -280,7 +285,7 @@ export default function App() {
                       <div
                         key={i}
                         className={`w-2 h-2 rounded-full ${
-                          i < m.generatedBabCount
+                          nodesHook.nodes.some(n=>n.type==='chapter'&&(m.outlineId?n.outlineId===m.outlineId:n.id.startsWith('ch-gen-'))&&(n.outlineIndex??Number(n.id.split('-').pop()))===i&&chapterProse(n).trim())
                             ? 'bg-emerald-500'
                             : i === m.generatedBabCount
                             ? 'bg-purple-500 animate-pulse'
@@ -294,47 +299,22 @@ export default function App() {
                     )}
                   </div>
                   <span className="text-xs text-gray-500 ml-2">
-                    {m.generatedBabCount} / {m.targetBabCount} bab
-                    {m.isComplete && ' ✅ Selesai'}
+                    {nodesHook.nodes.filter(n=>n.type==='chapter'&&(m.outlineId?n.outlineId===m.outlineId:n.id.startsWith('ch-gen-'))&&chapterProse(n).trim()).length} / {m.targetBabCount} bab berisi naskah
+                    {m.isComplete && ' · Kerangka ditutup'}
                   </span>
                 </div>
                 <div className="flex gap-2">
-                   {!m.isComplete && m.generatedBabCount < m.targetBabCount && (
-                    <button
-                       onClick={() => novelMetaHook.generateNextChapter(
-                         editor, nodesHook.nodes, nodesHook.activeChapterId,
-                         nodesHook.setNodes, nodesHook.setActiveChapterId, ui.showToast,
-                         ui.writingStyle,
-                       )}
-                      disabled={novelMetaHook.isGenerating}
-                      className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-500 disabled:bg-purple-800/50 text-white px-3 py-1.5 rounded-lg text-xs font-bold shadow-lg shadow-purple-900/20 transition-all cursor-pointer disabled:cursor-not-allowed"
-                    >
-                      {novelMetaHook.isGenerating ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <Wand2 className="w-3.5 h-3.5" />
-                      )}
-                      {novelMetaHook.isGenerating ? 'Menulis...' : 'Generate Bab Selanjutnya'}
-                    </button>
-                  )}
-                   {!m.isComplete && (
-                    <button
-                      onClick={novelMetaHook.handleTamatkanCerita}
-                      disabled={novelMetaHook.isGenerating}
-                     className="flex items-center gap-1.5 bg-gray-800 hover:bg-gray-700 text-gray-300 px-3 py-1.5 rounded-lg text-xs font-bold border border-gray-700 transition-all cursor-pointer disabled:opacity-50"
-                   >
-                     Tamatkan Cerita
-                   </button>
-                 )}
-               </div>
+                  {!m.isComplete&&<button onClick={novelMetaHook.handleTamatkanCerita} disabled={novelMetaHook.isGenerating||!!m.pendingDraft} className="rounded-lg border border-gray-700 px-3 py-2 text-xs text-gray-300 disabled:opacity-40">Tamatkan Cerita</button>}
+                </div>
              </div>
            )}
 
+           {m&&<NarrativePanel mode={narrativeMode} setMode={setNarrativeMode} draft={m.pendingDraft} quality={nodesHook.nodes.find(n=>n.id===nodesHook.activeChapterId)?.quality} busy={novelMetaHook.isGenerating} stage={novelMetaHook.stage} error={novelMetaHook.error} canGenerate={!m.isComplete&&online} onGenerate={()=>{void novelMetaHook.generateNextChapter(editor,nodesHook.nodes,nodesHook.activeChapterId,nodesHook.setNodes,nodesHook.setActiveChapterId,ui.showToast,ui.writingStyle,narrativeMode)}} onAccept={()=>{void novelMetaHook.acceptDraft(editor,nodesHook.nodes,nodesHook.activeChapterId,nodesHook.setNodes,nodesHook.setActiveChapterId,ui.showToast)}} onDiscard={()=>{void novelMetaHook.discardDraft()}} onCancel={novelMetaHook.cancelGeneration}/>}
            <EditorToolbar editor={editor} disabled={novelMetaHook.isGenerating}/>
             <ManuscriptSearch nodes={nodesHook.nodes} disabled={novelMetaHook.isGenerating} onOpen={id=>{if(!novelMetaHook.isGenerating)nodesHook.setActiveChapterId(id)}} onReplace={replaceAll}/>
            <EditorContent editor={editor} className="fictify-manuscript min-h-[60vh]" />
            
-           {novelMetaHook.isGenerating && (
+           {novelMetaHook.isGenerating && !novelMetaHook.stage && (
                <div className="absolute inset-0 bg-gray-900/40 backdrop-blur-sm flex items-center justify-center z-10">
                  <div className="flex items-center gap-3 bg-gray-800 px-6 py-4 rounded-xl shadow-2xl border border-purple-500/30">
                    <Loader2 className="w-6 h-6 text-purple-500 animate-spin" />
@@ -453,16 +433,16 @@ export default function App() {
           {/* Mobile overlay */}
           {ui.isSidebarOpen && (
             <div 
-              className="fixed inset-0 bg-black/60 z-40 lg:hidden"
+              className="fixed inset-0 bg-black/60 z-[65] lg:hidden"
               onClick={ui.closeSidebar}
             />
           )}
-          <div className={`fixed lg:relative inset-y-0 left-0 z-50 lg:z-auto w-64 bg-gray-950 border-r border-gray-850 flex flex-col shrink-0 transition-transform duration-300 ${
-            ui.isSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
+          <div data-testid="studio-sidebar" className={`fixed lg:relative inset-y-0 left-0 z-[70] lg:z-auto w-64 max-w-[90vw] min-h-0 bg-gray-950 border-r border-gray-850 flex flex-col shrink-0 transition-transform duration-300 ${
+            ui.isSidebarOpen ? 'translate-x-0 visible' : '-translate-x-full invisible pointer-events-none lg:translate-x-0 lg:visible lg:pointer-events-auto'
           }`}>
           
           {/* Top of Sidebar */}
-          <div className="flex-1 overflow-y-auto flex flex-col">
+          <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
             <div className="p-4 border-b border-gray-900 flex items-center justify-between">
               <div className="flex items-center gap-3">
                 <Feather className="w-6 h-6 text-purple-500 shrink-0" />
@@ -571,7 +551,7 @@ export default function App() {
           </div>
 
           <div className="p-3 border-t border-gray-800 bg-gray-950 shrink-0">
-            <button onClick={() => { ui.setActiveTab('cloud'); ui.closeSidebar(); }}
+            <button onClick={() => { ui.setActiveTab('cloud'); ui.setIsRightPanelOpen(false);ui.closeSidebar(); }}
               className="w-full flex items-center gap-3 p-3 rounded-xl border border-gray-800 hover:border-purple-500/50 bg-gray-900/50 text-left">
               <DatabaseBackup className="w-5 h-5 text-purple-400 shrink-0" />
               <span className="flex-1 min-w-0"><span className="block text-sm font-semibold">Perpustakaan novel</span><span className="block text-xs text-gray-400">Lokal · tanpa akun</span></span>
@@ -590,7 +570,7 @@ export default function App() {
           <div className="min-h-14 py-2 gap-2 flex-wrap border-b border-gray-800 bg-gray-900/60 flex items-center justify-between px-3 lg:px-6 shrink-0 relative z-30">
             <div className="flex items-center gap-3">
               <button
-                onClick={() => ui.setIsSidebarOpen(true)}
+                onClick={() => {ui.setIsRightPanelOpen(false);ui.setIsSidebarOpen(true);}}
                 className="lg:hidden p-2 text-gray-400 hover:text-white hover:bg-gray-800 rounded-lg transition-colors"
                 title="Buka menu" aria-label="Buka menu"
               >
@@ -786,8 +766,8 @@ export default function App() {
                 onClick={() => ui.setIsRightPanelOpen(false)}
               />
             )}
-            <div className={`fixed lg:relative inset-y-0 right-0 z-50 lg:z-auto w-80 lg:w-72 bg-gray-950 border-l border-gray-850 flex flex-col shrink-0 transition-transform duration-300 ${
-              ui.isRightPanelOpen ? 'translate-x-0' : 'translate-x-full lg:translate-x-0'
+            <div className={`fixed lg:relative inset-y-0 right-0 z-[70] lg:z-auto w-80 max-w-[90vw] lg:w-72 bg-gray-950 border-l border-gray-850 flex flex-col shrink-0 transition-transform duration-300 ${
+              ui.isRightPanelOpen ? 'translate-x-0 visible' : 'translate-x-full invisible pointer-events-none lg:translate-x-0 lg:visible lg:pointer-events-auto'
             }`}>
               <div className="flex items-center justify-between p-3 border-b border-gray-850 lg:hidden">
                 <span className="text-sm font-semibold text-gray-300">AI Assistant</span>
@@ -876,10 +856,10 @@ export default function App() {
 
       {/* Mobile Bottom Navigation */}
       {!ui.isZenMode && (
-        <div className="fixed bottom-0 left-0 right-0 z-[60] lg:hidden bg-gray-950/95 backdrop-blur border-t border-gray-850 safe-area-bottom">
+        <div className="fixed bottom-0 left-0 right-0 z-30 lg:hidden bg-gray-950/95 backdrop-blur border-t border-gray-850 safe-area-bottom">
           <div className="flex items-center justify-around py-2 px-1">
             <button 
-              onClick={() => { ui.setActiveTab('chapter'); ui.closeSidebar(); }}
+              onClick={() => { ui.setActiveTab('chapter'); ui.setIsRightPanelOpen(false);ui.closeSidebar(); }}
               className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg transition-colors min-w-[48px] ${ui.activeTab === 'chapter' ? 'text-purple-400' : 'text-gray-500'}`}
             >
               <FileText className="w-5 h-5" />
@@ -907,7 +887,7 @@ export default function App() {
               <span className="text-[10px]">Catatan</span>
             </button>
             <button 
-              onClick={() => { ui.setActiveTab('cloud'); ui.closeSidebar(); }}
+              aria-label="Perpustakaan novel" onClick={() => { ui.setActiveTab('cloud'); ui.setIsRightPanelOpen(false);ui.closeSidebar(); }}
               className={`flex flex-col items-center gap-0.5 px-2 py-1 rounded-lg transition-colors min-w-[48px] ${ui.activeTab === 'cloud' ? 'text-purple-400' : 'text-gray-500'}`}
             >
               <DatabaseBackup className="w-5 h-5" />

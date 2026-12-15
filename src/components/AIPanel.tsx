@@ -8,6 +8,8 @@ import { escapeHTML } from '../utils/project';
 import { getNovelMeta,getNodes } from '../utils/storage';
 import { writingBrief } from '../utils/storyBible';
 import { buildStoryMemory } from '../utils/storyMemory';
+import {canonContext,validRecord,outlineChapters,outlineIndex} from '../utils/canonicalMemory';
+import type {ChapterMemoryRecord} from '../types';
 
 interface AIPanelProps {
   editor: Editor | null;
@@ -57,7 +59,10 @@ export default function AIPanel({
     const [meta,nodes]=await Promise.all([getNovelMeta(),getNodes()]);
     const current=nodes.find(n=>n.id===chapterId);
     const plot=current?.outlineIndex!==undefined?meta?.plotInduk[current.outlineIndex]:undefined;
-    return ['Premis: '+(meta?.premise||''),'Rencana bab: '+JSON.stringify(plot||{}),buildStoryMemory(nodes,meta,query,chapterId)].join('\n');
+    const prior=meta&&current?.outlineIndex!==undefined?outlineChapters(nodes,meta).filter(n=>outlineIndex(n)<current.outlineIndex!):[];
+    const records:Record<string,ChapterMemoryRecord>={};
+    for(const n of prior){const rec=meta?.memoryRecords?.[n.id];if(rec&&await validRecord(n,rec))records[n.id]=rec;}
+    return ['Premis: '+(meta?.premise||''),'Rencana bab: '+JSON.stringify(plot||{}),canonContext(prior,records,query,7500),buildStoryMemory(nodes,meta,query,chapterId,11000)].join('\n');
   };
 
   const generateAI = async (promptType: string) => {
@@ -123,7 +128,7 @@ export default function AIPanel({
         const masterSystemPrompt = `Anda adalah seorang AI Asisten Penulis Novel Profesional dan Co-Writer handal. Tugas Anda adalah membantu menulis, melanjutkan, dan memoles cerita secara organik dengan standar sastra yang tinggi.
 
 [PRINSIP UTAMA PENULISAN]
-1. GAYA "SHOW, DON'T TELL": Jangan sekadar menyebutkan emosi karakter secara literal (misal: "Dia sedang sedih"). Tunjukkan emosi tersebut melalui bahasa tubuh, ekspresi wajah, tindakan fisik, perubahan nada suara, atau reaksi fisiologis secara mendalam dan deskriptif.
+1. GAYA "SHOW, DON'T TELL": Gunakan show atau tell sesuai kebutuhan adegan, utamakan keputusan, subteks, emosi yang spesifik, dan ritme yang alami. Hindari pengulangan reaksi fisik mekanis.
 2. DIALOG ORGANIK: Tulis dialog yang terdengar natural bagi manusia. Hindari dialog yang terlalu kaku, ekspositori (menjelaskan plot lewat obrolan secara dipaksakan), atau terdengar formal seperti teks akademis.
 ${styleRule}
 4. PROGRESI PROSA: Tulis cerita dengan alur yang mengalir lancar. Jangan terburu-buru menyelesaikan adegan atau konflik dalam satu-dua paragraf. Berikan ruang bagi ketegangan dan atmosfer cerita untuk berkembang.
@@ -144,7 +149,7 @@ Gunakan potongan teks bab sebelumnya dan teks aktif saat ini sebagai fondasi kon
 - Teks Aktif Saat Ini (Gunakan teks ini sebagai pijakan melompat): ${currentText.slice(-24000)}
 
 [LANGUAGE RULE]
-You MUST write your response in the EXACT SAME LANGUAGE as the provided story context and editor content. Mirror the language of the text you are continuing.
+Follow the author's explicit language preference if set; otherwise use the language of the provided story context and editor content. Mirror the language of the text you are continuing.
 
 [TUGAS ANDA]
 Lanjutkan cerita di atas sebanyak 2-3 paragraf berikutnya. Langsung mulai dari kelanjutan kalimat/paragraf terakhir dari "Teks Aktif Saat Ini" tanpa menulis ulang teks yang sudah ada, tanpa salam pembuka, dan tanpa tanda kutip pembungkus cerita. Tulis kelanjutan cerita secara organik dan mengalir.`;
@@ -160,9 +165,9 @@ Lanjutkan cerita di atas sebanyak 2-3 paragraf berikutnya. Langsung mulai dari k
         const systemPrompt = `Anda adalah editor novel profesional. Perbaiki gaya bahasa dari cerita berikut agar terasa ditulis oleh sastrawan manusia yang sangat berbakat, bukan oleh AI kaku.
 
 ATURAN PERBAIKAN:
-1. Terapkan prinsip "Show, Don't Tell" secara mendalam. Ubah deskripsi emosi abstrak menjadi aksi fisik atau detail sensorik.
+1. Seimbangkan show dan tell. Jaga nuansa, ritme dan suara khas penulis; jangan mengubah semua emosi menjadi gerakan fisik.
 2. Hapus semua transisi klise khas AI dan ubah menjadi alur adegan yang mengalir alami.
-3. Buat dialog terasa lebih hidup, tidak kaku, dan realistis seperti cara orang Indonesia berbicara sehari-hari.
+3. Buat dialog sesuai latar, kepribadian, zaman, bahasa, dan register setiap tokoh.
 4. Pertahankan plot dan inti cerita aslinya, namun poles diksi agar lebih kaya, tidak repetitif, dan memiliki jiwa.
 5. Hapus semua paragraf kesimpulan moralistik atau kalimat filosofis klise di akhir cerita jika ada.
 6. LANGUAGE RULE: You MUST write your response in the EXACT SAME LANGUAGE as the provided text.`;
@@ -170,7 +175,7 @@ ATURAN PERBAIKAN:
         const aiResult = await generateAIContent(
           [{ role: 'user', text: `Teks yang akan diperbaiki:\n\n${currentText}` }],
           0.3,
-          systemPrompt
+          systemPrompt+'\nAturan penulis: '+brief
         );
 
         if (isMounted.current) setProposal({text:aiResult,original,mode:'improve',before:currentText});

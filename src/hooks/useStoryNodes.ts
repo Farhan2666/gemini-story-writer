@@ -82,7 +82,7 @@ export function useStoryNodes(): UseStoryNodesReturn {
   }, [nodes, isLoaded]);
 
   const updateNodeContent = useCallback((id: string, content: string) => {
-    setNodes(prev => prev.map(n => n.id === id ? { ...n, content } : n));
+    setNodes(prev => prev.map(n => n.id === id && n.content!==content ? { ...n, content,quality:undefined } : n));
   }, []);
 
   const saveCurrentToNodes = useCallback((editorContent: string): StoryNode[] => {
@@ -175,12 +175,12 @@ export function useStoryNodes(): UseStoryNodesReturn {
       const remainingGenChapters=generated.length?Math.max(...generated.map((n,i)=>(n.outlineIndex??(Number(n.id.split('-').pop())||i))+1)):0;
       const chapterSummaries = { ...novelMeta.chapterSummaries };
       idsToDelete.forEach(delId => delete chapterSummaries[delId]);
+      const memoryRecords={...novelMeta.memoryRecords};idsToDelete.forEach(delId=>delete memoryRecords[delId]);
       const updatedMeta: NovelMeta = {
         ...novelMeta,
         generatedBabCount: remainingGenChapters,
-        chapterSummaries,
+        chapterSummaries,memoryRecords,
         memoryStale: true,
-        loreState: {unresolved_mysteries:[],character_status:[],recent_events_summary:''},
         isComplete: remainingGenChapters >= novelMeta.targetBabCount,
       };
       saveNovelMeta(updatedMeta);

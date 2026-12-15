@@ -87,3 +87,10 @@ code {
 .light .fictify-shell .fictify-manuscript{background:#fffefa;}
 .light .fictify-shell .fictify-manuscript .ProseMirror{color:#262430;}
 @media(max-width:640px){.fictify-shell .fictify-manuscript .ProseMirror{line-height:1.8;padding-left:1.1rem;padding-right:1.1rem}.fictify-shell nav button{min-height:40px}}
+
+/* Mobile drawers are above the bottom bar; hidden drawers cannot capture clicks. */
+@media(max-width:1023px){
+  .fictify-shell [data-testid="studio-sidebar"]{max-height:100dvh;padding-bottom:env(safe-area-inset-bottom,0px);}
+  .fictify-shell [data-testid="studio-sidebar"] button{min-height:34px;}
+}
+.fictify-shell .safe-area-bottom{padding-bottom:env(safe-area-inset-bottom,0px)}
