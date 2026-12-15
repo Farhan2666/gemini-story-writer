@@ -56,6 +56,7 @@ interface UseNovelMetaReturn {
     showToast: (msg: string) => void,
     writingStyle?: WritingStyle,
     mode?: NarrativeMode,
+    previewFirst?: boolean,
   ) => Promise<void>;
   handleTamatkanCerita: () => void;
 }
@@ -145,14 +146,14 @@ export function useNovelMeta(): UseNovelMetaReturn {
 
   const generateNextChapter = useCallback(async (
     editor: Editor|null,nodes:StoryNode[],activeChapterId:string,
-    setNodes:SetNodes,_setActiveChapterId:(id:string)=>void,showToast:(msg:string)=>void,
-    writingStyle:WritingStyle='puitis',mode:NarrativeMode='balanced',
+    setNodes:SetNodes,setActiveChapterId:(id:string)=>void,showToast:(msg:string)=>void,
+    writingStyle:WritingStyle='puitis',mode:NarrativeMode='fast',previewFirst=false,
   )=>{
     if(!editor||generationLock.current)return;
     const initial=metaRef.current;
     if(!initial||initial.isComplete||initial.pendingDraft)return;
     const baseNodes=nodes.map(n=>n.id===activeChapterId?{...n,content:editor.getHTML()}:n);
-    generationLock.current=true;setIsGenerating(true);setError('');setStage('Menyiapkan konteks dan memori');
+    generationLock.current=true;setIsGenerating(true);setError('');setStage('Menyiapkan bab');
     const controller=new AbortController();abortRef.current=controller;
     const options={signal:controller.signal,settings:getAISettings()};
     try{
@@ -172,8 +173,9 @@ export function useNovelMeta(): UseNovelMetaReturn {
       const records:Record<string,ChapterMemoryRecord>={};
       const missing:StoryNode[]=[];
       for(const n of earlier){const rec=initial.memoryRecords?.[n.id];if(rec&&await validRecord(n,rec))records[n.id]=rec;else missing.push(n);}
-      // Best effort: enrich recent missing chapters without making memory validation a gate.
-      for(const n of missing.slice(-4)){
+      // Classic writing uses existing local summaries and manuscript context; no extra API calls.
+      // Extra AI memory work is only enabled when the author selects an advanced mode.
+      for(const n of (mode==='fast'?[]:missing.slice(-4))){
         controller.signal.throwIfAborted();
         setStage('Memperbarui memori: '+n.title);
         try{records[n.id]=await extractMemory(n,options);}catch{controller.signal.throwIfAborted();}
@@ -191,10 +193,34 @@ export function useNovelMeta(): UseNovelMetaReturn {
       const latestNodes=await getNodes();
       if(!fresh||await sourceFingerprint(latestNodes,fresh)!==hash||editor.getHTML()!==active.content)throw new Error('Naskah atau kanon berubah; draf tidak diterapkan.');
       const draft:NarrativeDraft={id:crypto.randomUUID(),workspaceId:activeWorkspaceId(),sourceHash:hash,anchorId:activeChapterId,replaceId:replace?.id,outlineIndex:index,title:target.title,...result};
-      const next={...fresh,pendingDraft:draft,memoryRecords:records,chapterSummaries:{...fresh.chapterSummaries,...summaries},loreState:lore,memoryStale:earlier.some(n=>!records[n.id])};
-      await persistMeta(next);updateMemoryState(next);setNodes(latestNodes);
-      showToast('Draf tersedia untuk ditinjau; naskah belum diubah.');
-    }catch(e){const message=e instanceof Error?e.message:'Pembuatan draf gagal.';setError(controller.signal.aborted?'Proses dibatalkan. Naskah tetap aman.':message);showToast(controller.signal.aborted?'Proses dibatalkan.':'Gagal membuat draf. Lihat detail di editor.');}
+      const next={...fresh,pendingDraft:draft,memoryRecords:{...fresh.memoryRecords,...records},chapterSummaries:{...fresh.chapterSummaries,...summaries},loreState:lore,memoryStale:earlier.some(n=>!records[n.id])};
+      if(previewFirst){
+        await persistMeta(next);updateMemoryState(next);setNodes(latestNodes);
+        showToast('Draf tersedia untuk ditinjau; naskah belum diubah.');
+      }else{
+        // The old workflow: write once and commit directly to the selected empty chapter.
+        // Never overwrite a nonempty target. Retain the result as a recoverable draft if saving fails.
+        setStage('Menyimpan bab');
+        const old=replace?latestNodes.find(n=>n.id===replace.id):undefined;
+        if(old&&chapterProse(old).trim()){
+          await persistMeta(next);updateMemoryState(next);
+          showToast('Bab tujuan sudah terisi. Hasil AI disimpan sebagai draf agar naskah aman.');return;
+        }
+        const id=old?.id||'ch-gen-'+crypto.randomUUID()+'-'+index;
+        const html=canonicalHTML(result.text.split(/\n+/).filter(p=>p.trim()).map(p=>'<p>'+escapeHTML(p)+'</p>').join(''));
+        const chapter:StoryNode={...old,id,title:old?.title||target.title,type:'chapter',parentId:old?.parentId??null,content:html,outlineId:fresh.outlineId,outlineIndex:index,quality:result.quality};
+        const final=old?latestNodes.map(n=>n.id===id?chapter:n):[...latestNodes,chapter];
+        const count=filledOutlineCount(final,fresh);
+        const committed:NovelMeta={...next,pendingDraft:undefined,generatedBabCount:count,isComplete:count>=fresh.targetBabCount,memoryStale:true};
+        // Keep the draft on disk until the atomic chapter-and-metadata transaction succeeds.
+        await persistMeta(next);updateMemoryState(next);
+        await persistManuscript(final,committed);
+        try{localStorage.removeItem('fictify-editor-recovery');}catch{/* committed */}
+        if(id===activeChapterId)editor.commands.setContent(html,{emitUpdate:false});
+        updateMemoryState(committed);setNodes(final);setActiveChapterId(id);
+        showToast('Bab '+(index+1)+' berhasil ditulis dan disimpan.');
+      }
+    }catch(e){const message=e instanceof Error?e.message:'Pembuatan draf gagal.';setError(controller.signal.aborted?'Proses dibatalkan. Naskah tetap aman.':message);showToast(controller.signal.aborted?'Proses dibatalkan.':'Gagal menulis bab. Lihat detail di editor.');}
     finally{abortRef.current=null;generationLock.current=false;setStage('');setIsGenerating(false);}
   },[updateMemoryState]);
 

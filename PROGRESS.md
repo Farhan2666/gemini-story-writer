@@ -30,3 +30,6 @@ Every generated outline title becomes a real chapter node in IndexedDB immediate
 
 ## Token-budget hotfix
 Previous release f6e0059 passed CI 49567190271 and Vercel production READY. Screenshot shows OpenRouter 402 (default 16384 tokens, affordable 14365) for five chapters. Explicit compact outline budget 1950 tokens for five chapters, default compatible provider budget 4096, single retry only for explicit affordable-token 402 with 10% safety margin. Existing editor, manuscript and outline materialization unchanged. Mock OpenRouter regression added; actual provider credit and deployment not yet verified.
+
+## Restore classic writing workflow
+User requests original direct writing behaviour. Baseline a936d07 examined; preserve current IndexedDB schemas, backup, materialized outline titles and OpenRouter token fix (a24a463 CI 49571713084 passed). Default Fast, no preview, one writer request using existing local context. Write into selected empty chapter and commit atomically; no AI reviewer or memory extraction in default mode. Optional advanced modes and preview remain under details; previously staged drafts retained. Added one-request direct-write regression and retained optional preview regressions. Pending build/browser/production verification.

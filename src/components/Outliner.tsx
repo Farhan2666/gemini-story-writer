@@ -138,7 +138,7 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
             <div className="mt-4 sm:mt-6 p-3 sm:p-4 bg-gray-900/50 rounded-xl border border-gray-800">
               <p className="text-xs text-gray-400 leading-relaxed">
                 <strong className="text-purple-400">Cara kerja:</strong> AI akan membuat kerangka (plot induk) untuk {babCount} bab terlebih dahulu. 
-                Semua judul langsung masuk ke struktur buku sebagai bab kosong, tanpa harus menyetujui satu per satu. Pilih bab untuk mulai menulis atau buat draf dengan AI. Jika ingin memperpanjang bab yang sama, tekan Lanjutkan Cerita di bawah editor.
+                Semua judul langsung masuk ke struktur buku sebagai bab kosong, tanpa harus menyetujui satu per satu. Pilih bab kosong dan tekan Tulis bab otomatis. AI langsung menulis ke bab tersebut. Jika ingin memperpanjang bab yang sama, tekan Lanjutkan Cerita di bawah editor.
               </p>
             </div>
           </div>

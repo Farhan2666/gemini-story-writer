@@ -1,3 +1,3 @@
 # Next tasks
-- Verify token-budget hotfix CI and preview; release after green checks. Confirm live OpenRouter with user-selected model/key (no shared key).
-- Preserve existing UX and functionality; prioritize targeted bug fixes over further architectural upgrades.
+- Verify classic direct-writing regressions and preview; release to main only after successful CI, check production READY.
+- Preserve original workflow as default; no additional feature overhaul unless requested. Live provider availability/credit still user-dependent.

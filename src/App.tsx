@@ -54,8 +54,8 @@ export default function App() {
   const [continuationBusy,setContinuationBusy]=useState(false);
   const activeView=useRef({tab:ui.activeTab,chapterId:nodesHook.activeChapterId});
   activeView.current={tab:ui.activeTab,chapterId:nodesHook.activeChapterId};
-  const [narrativeMode,setNarrativeMode]=useState<NarrativeMode>(()=>{const v=localStorage.getItem('fictify-narrative-mode');return v==='fast'||v==='professional'?v:'balanced';});
-  useEffect(()=>{try{localStorage.setItem('fictify-narrative-mode',narrativeMode);}catch{/* optional setting */}},[narrativeMode]);
+  const [narrativeMode,setNarrativeMode]=useState<NarrativeMode>('fast');
+  const [previewChapter,setPreviewChapter]=useState(false);
   const [online,setOnline]=useState(navigator.onLine);
   useEffect(()=>{const change=()=>setOnline(navigator.onLine);window.addEventListener('online',change);window.addEventListener('offline',change);return()=>{window.removeEventListener('online',change);window.removeEventListener('offline',change);};},[]);
   useEffect(()=>{void listWorkspaces().then(w=>setProjectTitle(w.find(x=>x.id===activeWorkspaceId())?.title||'Novel Saya')).catch(()=>{});void getCharacters().then(c=>setCharacterCount(c.length)).catch(()=>{});},[ui.activeTab]);
@@ -335,7 +335,7 @@ export default function App() {
              </div>
            )}
 
-           {m&&<NarrativePanel mode={narrativeMode} setMode={setNarrativeMode} draft={m.pendingDraft} quality={nodesHook.nodes.find(n=>n.id===nodesHook.activeChapterId)?.quality} busy={novelMetaHook.isGenerating} stage={novelMetaHook.stage} error={novelMetaHook.error} canGenerate={!m.isComplete&&online} onGenerate={()=>{void novelMetaHook.generateNextChapter(editor,nodesHook.nodes,nodesHook.activeChapterId,nodesHook.setNodes,nodesHook.setActiveChapterId,ui.showToast,ui.writingStyle,narrativeMode)}} onAccept={()=>{void novelMetaHook.acceptDraft(editor,nodesHook.nodes,nodesHook.activeChapterId,nodesHook.setNodes,nodesHook.setActiveChapterId,ui.showToast)}} onDiscard={()=>{void novelMetaHook.discardDraft()}} onCancel={novelMetaHook.cancelGeneration}/>}
+           {m&&<NarrativePanel mode={narrativeMode} setMode={setNarrativeMode} previewFirst={previewChapter} setPreviewFirst={setPreviewChapter} draft={m.pendingDraft} quality={nodesHook.nodes.find(n=>n.id===nodesHook.activeChapterId)?.quality} busy={novelMetaHook.isGenerating} stage={novelMetaHook.stage} error={novelMetaHook.error} canGenerate={!m.isComplete&&online} onGenerate={()=>{void novelMetaHook.generateNextChapter(editor,nodesHook.nodes,nodesHook.activeChapterId,nodesHook.setNodes,nodesHook.setActiveChapterId,ui.showToast,ui.writingStyle,narrativeMode,previewChapter)}} onAccept={()=>{void novelMetaHook.acceptDraft(editor,nodesHook.nodes,nodesHook.activeChapterId,nodesHook.setNodes,nodesHook.setActiveChapterId,ui.showToast)}} onDiscard={()=>{void novelMetaHook.discardDraft()}} onCancel={novelMetaHook.cancelGeneration}/>}
            <div className="px-4 py-2 flex justify-end border-b border-gray-700/30"><button disabled={!online||novelMetaHook.isGenerating} onClick={()=>void generateTitle()} className="rounded-lg border border-purple-500/40 px-3 py-2 text-xs text-purple-300 disabled:opacity-40">Buat Judul Bab Otomatis</button></div>
            <EditorToolbar editor={editor} disabled={novelMetaHook.isGenerating}/>
             <ManuscriptSearch nodes={nodesHook.nodes} disabled={novelMetaHook.isGenerating} onOpen={id=>{if(!novelMetaHook.isGenerating)nodesHook.setActiveChapterId(id)}} onReplace={replaceAll}/>

@@ -123,13 +123,24 @@ try{
   assert.ok((await db('fictify-nodes')).some(n=>n.content.includes(seed)));
   assert.equal((await db('fictify-novel-meta')).generatedBabCount,0);
   console.log('PASS: Auto Novel creates every title and preserves existing manuscript');
+  const directStart=calls.length;
+  await page.getByRole('button',{name:'Tulis bab otomatis',exact:true}).click();
+  await waitUntil(async()=>{const ns=await db('fictify-nodes');return ns?.some(n=>n.outlineIndex===0&&n.content.includes('Raka menyimpan'));},'direct chapter not saved');
+  assert.deepEqual(calls.slice(directStart).map(c=>c.stage),['WRITER']);
+  assert.ok(!(await db('fictify-novel-meta')).pendingDraft);
+  assert.equal((await db('fictify-nodes')).filter(n=>n.outlineIndex>=0).length,5);
+  assert.ok((await db('fictify-nodes')).some(n=>n.content.includes(seed)));
+  writerCount=0;
+  console.log('PASS: default one-request direct chapter writing without approval');
   await page.setViewportSize({width:1440,height:900});
   await page.getByTestId('studio-sidebar').getByRole('button',{name:'Perpustakaan novel',exact:true}).click();
   await page.getByRole('heading',{name:'Perpustakaan novel',exact:true}).waitFor();
   await page.locator('input[type=file][accept=".fictify,.json"]').last().setInputFiles({name:'fixture.fictify',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(snapshot))});
   await waitUntil(async()=>{try{return (await db('fictify-novel-meta'))?.outlineId==='test-outline'}catch{return false}},'import did not commit');
   await editor.waitFor();
-  await page.getByRole('button',{name:'Buat draf bab',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Tulis bab otomatis',exact:true}).waitFor();
+  await page.getByText('Opsi penulisan lanjutan',{exact:true}).click();
+  await page.getByRole('checkbox',{name:'Tinjau bab sebelum disimpan'}).check();
   await page.evaluate(()=>{sessionStorage.setItem('fictify-api-key','mock-fixture-key');localStorage.setItem('fictify-api-provider','gemini');localStorage.setItem('fictify-api-model','gemini-2.5-flash')});
   await page.getByRole('button',{name:'Balanced',exact:true}).click();
   await page.getByRole('button',{name:'Buat draf bab',exact:true}).click();
@@ -150,7 +161,9 @@ try{
 
   // Reload an approved chapter containing quoted dialogue to exercise canonical HTML fingerprints.
   await page.reload();await editor.waitFor();
-  await page.getByRole('button',{name:'Buat draf bab',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Tulis bab otomatis',exact:true}).waitFor();
+  await page.getByText('Opsi penulisan lanjutan',{exact:true}).click();
+  await page.getByRole('checkbox',{name:'Tinjau bab sebelum disimpan'}).check();
   await page.getByRole('button',{name:'Fast',exact:true}).click();
   truncate=true;
   await page.getByRole('button',{name:'Buat draf bab',exact:true}).click();
