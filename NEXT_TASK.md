@@ -1,3 +1,3 @@
 # Next tasks
-- Verify classic direct-writing regressions and preview; release to main only after successful CI, check production READY.
-- Preserve original workflow as default; no additional feature overhaul unless requested. Live provider availability/credit still user-dependent.
+- Verify new isolated browser test runner and classic direct-writing regressions, merge after successful checks, confirm Vercel production.
+- No additional architecture changes; preserve familiar workflow and data safety.

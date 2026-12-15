@@ -33,3 +33,7 @@ Previous release f6e0059 passed CI 49567190271 and Vercel production READY. Scre
 
 ## Restore classic writing workflow
 User requests original direct writing behaviour. Baseline a936d07 examined; preserve current IndexedDB schemas, backup, materialized outline titles and OpenRouter token fix (a24a463 CI 49571713084 passed). Default Fast, no preview, one writer request using existing local context. Write into selected empty chapter and commit atomically; no AI reviewer or memory extraction in default mode. Optional advanced modes and preview remain under details; previously staged drafts retained. Added one-request direct-write regression and retained optional preview regressions. Pending build/browser/production verification.
+
+
+## CI dependency isolation
+Classic-writing candidate 515da8c: Vercel preview READY; TypeScript/Vite build passed. GitHub run 49574123976 failed before browser tests: installing Playwright in app root triggered npm re-resolution and ETARGET for @babel/helpers@^7.29.20. Isolate the pinned Playwright installation in runner temp, preserving the successful app lockfile installation. Token hotfix a24a463 confirmed Vercel production READY. No production promotion of classic workflow until browser verification.
