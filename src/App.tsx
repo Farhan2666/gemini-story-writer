@@ -16,6 +16,7 @@ import EditorToolbar from './components/EditorToolbar';
 import NarrativePanel from './components/NarrativePanel';
 import ContinuationPanel from './components/ContinuationPanel';
 import { chapterProse } from './utils/canonicalMemory';
+import { generateAIContent } from './utils/ai';
 import type {NarrativeMode} from './types';
 import ManuscriptSearch,{replaceTextInHTML} from './components/ManuscriptSearch';
 import { exportBook } from './utils/bookExport';
@@ -116,6 +117,27 @@ export default function App() {
 
   useEffect(()=>{if(editor)editor.setEditable(!novelMetaHook.isGenerating,false);},[editor,novelMetaHook.isGenerating]);
   const currentNodes = () => nodesHook.nodes.map(n => n.id === loadedChapter.current && editor ? {...n,content:editor.getHTML()} : n);
+  const generateTitle = async () => {
+    if(!editor||novelMetaHook.isGenerating||!online)return;
+    const id=loadedChapter.current;
+    const chapter=nodesHook.nodes.find(n=>n.id===id);
+    if(!chapter)return;
+    const prose=chapterProse({...chapter,content:editor.getHTML()});
+    if(!prose.trim()){ui.showToast('Tulis sedikit cerita dahulu.');return;}
+    const workspace=activeWorkspaceId();
+    novelMetaHook.setIsGenerating(true);
+    try{
+      const raw=await generateAIContent([{role:'user',text:prose.slice(0,16000)}],0.5,'[FICTIFY:TITLE] Create one concise, compelling chapter title in the manuscript language. Output only the title, no chapter number, markdown, or explanation.',false,{maxOutputTokens:150});
+      const title=raw.trim().split(/\r?\n/)[0].replace(/^(?:Bab|Chapter)\s*\d+\s*[:.\-–]?\s*/i,'').replace(/^["“#*\s]+|["”*\s]+$/g,'').trim().slice(0,120);
+      if(!title)throw new Error('AI tidak menghasilkan judul.');
+      if(activeWorkspaceId()!==workspace||loadedChapter.current!==id)throw new Error('Bab aktif berubah.');
+      const number=/^(?:Bab|Chapter)\s*(\d+)/i.exec(chapter.title)?.[1]||String(orderedChapters(nodesHook.nodes).findIndex(n=>n.id===id)+1);
+      const nextTitle='Bab '+number+': '+title;
+      nodesHook.setNodes(prev=>prev.map(n=>n.id===id?{...n,title:nextTitle}:n));
+      ui.showToast('Judul bab dibuat: '+nextTitle);
+    }catch(e){ui.showToast(e instanceof Error?e.message:'Gagal membuat judul.');}
+    finally{novelMetaHook.setIsGenerating(false);}
+  };
   const saveStory = async () => {
     if (editor) {
       const newContent = editor.getHTML();
@@ -314,6 +336,7 @@ export default function App() {
            )}
 
            {m&&<NarrativePanel mode={narrativeMode} setMode={setNarrativeMode} draft={m.pendingDraft} quality={nodesHook.nodes.find(n=>n.id===nodesHook.activeChapterId)?.quality} busy={novelMetaHook.isGenerating} stage={novelMetaHook.stage} error={novelMetaHook.error} canGenerate={!m.isComplete&&online} onGenerate={()=>{void novelMetaHook.generateNextChapter(editor,nodesHook.nodes,nodesHook.activeChapterId,nodesHook.setNodes,nodesHook.setActiveChapterId,ui.showToast,ui.writingStyle,narrativeMode)}} onAccept={()=>{void novelMetaHook.acceptDraft(editor,nodesHook.nodes,nodesHook.activeChapterId,nodesHook.setNodes,nodesHook.setActiveChapterId,ui.showToast)}} onDiscard={()=>{void novelMetaHook.discardDraft()}} onCancel={novelMetaHook.cancelGeneration}/>}
+           <div className="px-4 py-2 flex justify-end border-b border-gray-700/30"><button disabled={!online||novelMetaHook.isGenerating} onClick={()=>void generateTitle()} className="rounded-lg border border-purple-500/40 px-3 py-2 text-xs text-purple-300 disabled:opacity-40">Buat Judul Bab Otomatis</button></div>
            <EditorToolbar editor={editor} disabled={novelMetaHook.isGenerating}/>
             <ManuscriptSearch nodes={nodesHook.nodes} disabled={novelMetaHook.isGenerating} onOpen={id=>{if(!novelMetaHook.isGenerating)nodesHook.setActiveChapterId(id)}} onReplace={replaceAll}/>
            <EditorContent editor={editor} className="fictify-manuscript min-h-[60vh]" />

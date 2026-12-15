@@ -35,7 +35,7 @@ export default function ContinuationPanel({editor,chapterId,ready,online,busy,st
   const start=async(applying=false)=>{
     if(!editor||!ready||busy||locked.current||(!online&&!applying))return;
     if(applying&&!proposal)return;
-    if(pendingDraft&&!confirm('Ada draf bab yang menunggu persetujuan. Jika bab aktif diubah, draf tersebut mungkin perlu dibuat ulang. Lanjutkan?'))return;
+
     locked.current=true;setRunning(true);setBusy(true);setNotice('');
     const c=new AbortController();controller.current=c;
     const original=applying?proposal!.original:editor.getHTML();
@@ -53,6 +53,7 @@ export default function ContinuationPanel({editor,chapterId,ready,online,busy,st
     finally{locked.current=false;controller.current=null;setBusy(false);if(mounted.current)setRunning(false);}
   };
   return <section aria-label="Lanjutkan naskah" className="shrink-0 max-h-[50dvh] overflow-y-auto border-t border-gray-700 bg-gray-950 px-3 py-2 sm:px-5 space-y-2">
+    {pendingDraft&&<p className="max-w-3xl mx-auto text-xs text-gray-400">Draf bab masih tersimpan; kamu tetap bisa melanjutkan tulisan ini.</p>}
     {options&&<div className="max-w-3xl mx-auto space-y-2">
       <label className="block text-xs font-medium text-gray-300">Arahan lanjutan (opsional)<textarea aria-label="Arahan lanjutan" rows={2} maxLength={2000} disabled={busy} value={direction} onChange={e=>setDirection(e.target.value)} placeholder="Misal: lanjutkan pertarungan, buat dialog lebih panjang..." className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-900 px-3 py-2 text-sm"/></label>
       <label className="flex items-center gap-2 text-xs text-gray-300"><input type="checkbox" checked={preview} disabled={busy} onChange={e=>{setPreview(e.target.checked);setProposal(null)}}/> Tinjau hasil sebelum ditambahkan</label>
