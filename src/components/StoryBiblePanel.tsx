@@ -1,0 +1,26 @@
+import {useEffect,useState} from 'react';
+import {getStoryBible,normalizeBible,saveStoryBible} from '../utils/storyBible';
+import type {StoryBible,StoryRules,StoryThread} from '../utils/storyBible';
+const input='w-full rounded-lg border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-gray-100';
+const fields=[['genre','Genre & subgenre'],['audience','Target pembaca'],['language','Bahasa naskah'],['pov','Sudut pandang'],['tense','Waktu narasi']] as const;
+export default function StoryBiblePanel(){
+  const [bible,setBible]=useState<StoryBible>(normalizeBible(null));
+  const [ready,setReady]=useState(false);
+  const [status,setStatus]=useState('');
+  useEffect(()=>{let active=true;void getStoryBible().then(v=>{if(active){setBible(v);setReady(true)}}).catch(()=>setStatus('Gagal membuka aturan cerita.'));return()=>{active=false}},[]);
+  const save=(next:StoryBible)=>{setBible(next);setStatus('Menyimpan…');void saveStoryBible(next).then(()=>setStatus('Tersimpan lokal')).catch(()=>setStatus('Gagal menyimpan. Buat backup sebelum keluar.'));};
+  const rule=<K extends keyof StoryRules>(k:K,v:StoryRules[K])=>save({...bible,rules:{...bible.rules,[k]:v}});
+  const thread=(id:string,patch:Partial<StoryThread>)=>save({...bible,threads:bible.threads.map(t=>t.id===id?{...t,...patch}:t)});
+  return <main className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-8"><div className="max-w-4xl mx-auto space-y-6">
+    <header><p className="text-xs uppercase tracking-widest font-semibold text-purple-400">Author direction</p><h1 className="mt-2 text-2xl sm:text-3xl font-semibold">Story Bible</h1><p className="mt-2 text-sm text-gray-400">Tetapkan aturan novel dan petunjuk yang harus diingat AI. Semua perubahan tersimpan di perangkat ini.</p><p role="status" className="mt-2 text-xs text-purple-300">{status}</p></header>
+    <fieldset disabled={!ready} className="rounded-2xl border border-gray-800 bg-gray-900/50 p-4 space-y-4"><legend className="px-2 font-semibold">Writing brief</legend><div className="grid sm:grid-cols-2 gap-4">{fields.map(([k,label])=><label key={k} className="block text-sm text-gray-400 space-y-1">{label}<input className={input} value={bible.rules[k]} maxLength={200} onChange={e=>rule(k,e.target.value)}/></label>)}<label className="block text-sm text-gray-400 space-y-1">Target kata per bab<input type="number" min={300} max={5000} className={input} value={bible.rules.wordsPerChapter} onChange={e=>rule('wordsPerChapter',Number(e.target.value))} onBlur={()=>save(normalizeBible(bible))}/></label></div>
+      <label className="block text-sm text-gray-400 space-y-1">Aturan khusus, batasan dan kanon<textarea className={input+' min-h-28'} maxLength={5000} value={bible.rules.rules} onChange={e=>rule('rules',e.target.value)} placeholder="Contoh: tidak boleh menghidupkan tokoh yang sudah mati tanpa penjelasan."/></label>
+      <label className="block text-sm text-gray-400 space-y-1">Contoh gaya penulisan<textarea className={input+' min-h-28'} maxLength={6000} value={bible.rules.styleSample} onChange={e=>rule('styleSample',e.target.value)} placeholder="Masukkan contoh prosa sendiri sebagai acuan gaya, bukan pelatihan model."/></label>
+      <p className="text-xs text-gray-400">Aturan, contoh prosa dan konteks yang relevan dikirim ke provider AI saat digunakan. Target panjang adalah panduan, bukan jaminan jumlah kata.</p>
+    </fieldset>
+    <section className="space-y-3"><div className="flex flex-wrap justify-between items-center gap-2"><div><h2 className="font-semibold">Foreshadowing & misteri</h2><p className="text-xs text-gray-400">{bible.threads.filter(t=>t.status==='open').length} petunjuk belum terjawab</p></div><button disabled={!ready||bible.threads.length>=200} className="rounded-lg bg-purple-600 px-4 py-2 text-sm text-white disabled:opacity-40" onClick={()=>save({...bible,threads:[...bible.threads,{id:crypto.randomUUID(),title:'Petunjuk baru',setup:'',payoff:'',status:'open'}]})}>Tambah petunjuk</button></div>
+      {bible.threads.map(t=><article key={t.id} className="rounded-xl border border-gray-800 bg-gray-900/50 p-4 space-y-3"><div className="flex gap-2 items-center"><input aria-label="Judul petunjuk" className={input} value={t.title} maxLength={200} onChange={e=>thread(t.id,{title:e.target.value})}/><select aria-label="Status petunjuk" className={input+' max-w-32'} value={t.status} onChange={e=>thread(t.id,{status:e.target.value==='resolved'?'resolved':'open'})}><option value="open">Terbuka</option><option value="resolved">Terjawab</option></select></div><label className="block text-xs text-gray-400">Kemunculan / setup<textarea className={input} value={t.setup} maxLength={2000} onChange={e=>thread(t.id,{setup:e.target.value})}/></label><label className="block text-xs text-gray-400">Rencana jawaban / payoff<textarea className={input} value={t.payoff} maxLength={2000} onChange={e=>thread(t.id,{payoff:e.target.value})}/></label><button className="text-sm text-red-300" onClick={()=>{if(confirm('Hapus petunjuk ini?'))save({...bible,threads:bible.threads.filter(x=>x.id!==t.id)})}}>Hapus petunjuk</button></article>)}
+      {!bible.threads.length&&<p className="text-sm text-gray-400">Belum ada petunjuk. Tambahkan misteri atau janji naratif yang perlu dijawab.</p>}
+    </section>
+  </div></main>;
+}

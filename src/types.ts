@@ -24,6 +24,7 @@ export interface ChapterMeta {
   story_beat: string;
   goal: string;
   ending: string;
+  arc?: string;
 }
 
 export type PlotBab = ChapterMeta;
@@ -59,6 +60,12 @@ export interface Character {
   role: string;
   background: string;
   imageUrl?: string;
+  personality?: string;
+  motivation?: string;
+  weakness?: string;
+  voice?: string;
+  secret?: string;
+  arc?: string;
 }
 
 export interface Relationship {

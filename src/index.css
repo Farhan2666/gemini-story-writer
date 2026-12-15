@@ -74,3 +74,16 @@ code {
   .fictify-shell input,.fictify-shell textarea,.fictify-shell select { max-width:100%; }
   .fictify-shell .ProseMirror { min-height:45vh; }
 }
+
+/* Writing studio: quiet canvas, restrained surfaces, readable prose and tighter mobile navigation. */
+.fictify-shell{background:#111218;}
+.fictify-shell .fictify-manuscript{background:linear-gradient(180deg,rgba(28,29,38,.82),rgba(22,23,31,.94));}
+.fictify-shell .fictify-manuscript .ProseMirror{color:#e4e3e9;line-height:1.9;letter-spacing:.004em;}
+.fictify-shell main input,.fictify-shell main textarea{line-height:1.5;}
+.fictify-shell nav button{min-height:36px;}
+.fictify-shell .ProseMirror h2{margin-top:1.7em;margin-bottom:.7em;}
+.fictify-shell .ProseMirror p{margin-bottom:1.1em;}
+.light .fictify-shell{background:#f1f0f5;color:#272530;}
+.light .fictify-shell .fictify-manuscript{background:#fffefa;}
+.light .fictify-shell .fictify-manuscript .ProseMirror{color:#262430;}
+@media(max-width:640px){.fictify-shell .fictify-manuscript .ProseMirror{line-height:1.8;padding-left:1.1rem;padding-right:1.1rem}.fictify-shell nav button{min-height:40px}}

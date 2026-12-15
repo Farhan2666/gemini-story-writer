@@ -1,6 +1,6 @@
 # Next tasks
-1. Check latest CI build and browser smoke test on feat/local-first-studio. Inspect failed step logs only; correct issues in a coherent follow-up if needed.
-2. If checks pass, test legacy browser project migration and import, live AI providers, generation failure/preview safety, mind map and cover, mobile editor UI. Do not claim live AI tested without credentials.
-3. Merge verified work to main when safe; verify Vercel deployment and retain rollback SHA.
-4. Subsequent major batch: durable offline app shell, richer memory retrieval and timeline, chapter-level revision diff, DOCX/EPUB exports, accessibility and performance testing.
-5. Continue without backend or mandatory account.
+1. Inspect newest workflow run for Batch 3; previous build passed and runner installation was the blocker. Fix only actual build/regression issues as a coherent quality follow-up; do not mark as released before checks.
+2. Test new Story Bible/outline/editor revisions using mock AI then real BYOK providers; cover old browser migration, corrupt import, storage quota, two-tab behavior.
+3. Verify exported EPUB with epubcheck and real readers and DOCX with Word/LibreOffice; check offline first-load/install/update.
+4. After build and browser tests pass and risk review, merge into main; confirm live deployment and rollback point.
+5. Next major feature batch: chapter-specific revision history/diff, richer scene/volume hierarchy, productivity dashboard, memory index and quality review, multiple chapter generation with approval, complete light theme and accessibility.

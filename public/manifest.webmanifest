@@ -1,0 +1,19 @@
+{
+  "name": "FICTIFY Writing Studio",
+  "short_name": "FICTIFY",
+  "description": "Local-first novel writing studio",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#111218",
+  "theme_color": "#191b23",
+  "icons": [
+    {
+      "src": "/favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

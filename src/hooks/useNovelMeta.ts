@@ -1,4 +1,5 @@
 import { plainText, escapeHTML } from '../utils/project';
+import { buildStoryMemory } from '../utils/storyMemory';
 import { useState, useCallback, useRef } from 'react';
 import type { NovelMeta, ChapterMeta, StoryNode } from '../types';
 import {
@@ -15,6 +16,7 @@ interface UseNovelMetaReturn {
   novelMeta: NovelMeta | null;
   isGenerating: boolean;
   saveNovelMeta: (meta: NovelMeta | null) => void;
+  markChapterEdited:(id:string)=>void;
   setNovelMeta: React.Dispatch<React.SetStateAction<NovelMeta | null>>;
   setIsGenerating: React.Dispatch<React.SetStateAction<boolean>>;
   loadNovelMeta: () => Promise<void>;
@@ -26,7 +28,7 @@ interface UseNovelMetaReturn {
     activeChapterId: string,
     setNodes: React.Dispatch<React.SetStateAction<StoryNode[]>>,
     setActiveChapterId: (id: string) => void,
-    setActiveTab: (tab: 'world' | 'character' | 'chapter' | 'chat' | 'notes' | 'outliner' | 'cover' | 'cloud' | 'mindmap' | 'continuity') => void,
+    setActiveTab: (tab: 'world' | 'character' | 'chapter' | 'chat' | 'notes' | 'outliner' | 'cover' | 'cloud' | 'mindmap' | 'continuity' | 'bible') => void,
     showToast: (msg: string) => void,
   ) => void;
   generateNextChapter: (
@@ -55,6 +57,12 @@ export function useNovelMeta(): UseNovelMetaReturn {
     updateMemoryState(meta);
     void persistMeta(meta).catch(()=>window.dispatchEvent(new Event('fictify-save-error')));
   },[updateMemoryState]);
+  const markChapterEdited=useCallback((id:string)=>{
+    const meta=metaRef.current;
+    if(!meta||!Object.prototype.hasOwnProperty.call(meta.chapterSummaries,id))return;
+    const summaries={...meta.chapterSummaries};delete summaries[id];
+    saveNovelMeta({...meta,chapterSummaries:summaries,memoryStale:true});
+  },[saveNovelMeta]);
   const loadNovelMeta = useCallback(async () => {
     try {updateMemoryState(await getMetaFromDB());}catch{window.dispatchEvent(new Event('fictify-save-error'));}
   },[updateMemoryState]);
@@ -67,7 +75,7 @@ export function useNovelMeta(): UseNovelMetaReturn {
     activeChapterId: string,
     setNodes: React.Dispatch<React.SetStateAction<StoryNode[]>>,
     setActiveChapterId: (id: string) => void,
-    setActiveTab: (tab: 'world' | 'character' | 'chapter' | 'chat' | 'notes' | 'outliner' | 'cover' | 'cloud' | 'mindmap' | 'continuity') => void,
+    setActiveTab: (tab: 'world' | 'character' | 'chapter' | 'chat' | 'notes' | 'outliner' | 'cover' | 'cloud' | 'mindmap' | 'continuity' | 'bible') => void,
     showToast: (msg: string) => void,
   ) => {
     if (!plotInduk.length || generationLock.current) return;
@@ -163,7 +171,7 @@ export function useNovelMeta(): UseNovelMetaReturn {
       const priorText = plainText(preceding.content || '');
       const summaryBefore = await summarizeChapterContent(priorText);
       const baseLore = await extractLoreAndUpdateState(priorText, freshMeta.memoryStale ? emptyLoreState() : freshMeta.loreState);
-      const summaries=Object.entries(freshMeta.chapterSummaries).filter(([id])=>chapters.some(n=>n.id===id)&&id!==preceding.id).map(([,v])=>v).join('\n').slice(-18000);
+      const summaries=buildStoryMemory(chapters,freshMeta,JSON.stringify(currentPlot)+' '+summaryBefore,preceding.id,18000);
       const timeline=chapters.filter(n=>n.scene).map(n=>n.title+': '+JSON.stringify(n.scene)).join('\n').slice(-6000);
       const memory = ['Premis: '+freshMeta.premise.slice(0,4000),'Ringkasan: '+summaries,'Timeline: '+timeline,'Bab terakhir: '+summaryBefore].join('\n');
       const content = await generateChapter(currentPlot, baseLore, preceding.content, writingStyle, memory);
@@ -221,6 +229,7 @@ export function useNovelMeta(): UseNovelMetaReturn {
     novelMeta,
     isGenerating,
     saveNovelMeta,
+    markChapterEdited,
     setNovelMeta,
     setIsGenerating,
     loadNovelMeta,

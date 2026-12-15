@@ -1,7 +1,7 @@
 import { useState, useCallback } from 'react';
 import type { WritingStyle } from '../utils/novelGenerator';
 
-type ActiveTab = 'world' | 'character' | 'chapter' | 'chat' | 'notes' | 'outliner' | 'cover' | 'cloud' | 'mindmap' | 'continuity';
+type ActiveTab = 'world' | 'character' | 'chapter' | 'chat' | 'notes' | 'outliner' | 'cover' | 'cloud' | 'mindmap' | 'continuity' | 'bible';
 
 export function useUISettings() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('chapter');

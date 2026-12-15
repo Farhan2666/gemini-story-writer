@@ -5,6 +5,10 @@ import App from './App.tsx'
 import { migrateFromLocalStorage } from './utils/storage'
 import { initializeWorkspace } from './utils/project'
 
+if(import.meta.env.PROD && 'serviceWorker' in navigator){
+  window.addEventListener('load',()=>{void navigator.serviceWorker.register('/sw.js').catch(error=>console.warn('Offline shell belum tersedia',error));});
+}
+
 const root=createRoot(document.getElementById('root')!)
 function message(title:string,detail:string) {
   root.render(<main className="min-h-dvh flex items-center justify-center p-6 bg-gray-950 text-gray-100"><section className="max-w-md space-y-4"><h1 className="text-2xl font-semibold">{title}</h1><p className="text-gray-400">{detail}</p><button className="rounded-lg bg-purple-600 px-4 py-2" onClick={()=>location.reload()}>Coba lagi</button></section></main>)

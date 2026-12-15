@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { spawn,execFileSync } from 'node:child_process';
 import { readFile } from 'node:fs/promises';
 import { chromium } from 'playwright';
 
@@ -64,6 +64,35 @@ try{
   assert.match(await editor.innerText(),/Naskah awal/);
   assert.doesNotMatch(await editor.innerText(),/Cerita kedua/);
   console.log('PASS: switching novels preserves isolated content');
+  await page.getByRole('button',{name:/Cari & ganti naskah/}).click();
+  await page.getByRole('textbox',{name:'Cari teks naskah'}).fill('Naskah awal');
+  await page.getByRole('textbox',{name:'Ganti dengan'}).fill('Naskah revisi');
+  page.once('dialog',d=>d.accept());
+  await page.getByRole('button',{name:'Ganti semua',exact:true}).click();
+  await waitForDraft('Naskah revisi dari novel pertama.');
+  assert.match(await editor.innerText(),/Naskah revisi/);
+  console.log('PASS: literal find and replace');
+  for(const format of ['epub','docx']){
+    await page.getByRole('button',{name:'Ekspor',exact:true}).click();
+    const pending=page.waitForEvent('download');
+    await page.getByRole('button',{name:format==='epub'?/EPUB \(e-book\)/:/Word \(DOCX\)/}).click();
+    const download=await pending;
+    const path=await download.path();
+    assert.ok(path);
+    execFileSync('unzip',['-t',path]);
+    const payload=execFileSync('unzip',['-p',path,format==='epub'?'EPUB/ch1.xhtml':'word/document.xml'],{encoding:'utf8'});
+    assert.match(payload,/Naskah revisi/);
+    if(format==='epub')assert.equal(execFileSync('unzip',['-p',path,'mimetype'],{encoding:'utf8'}),'application/epub+zip');
+  }
+  console.log('PASS: EPUB and DOCX archive validation');
+  await page.evaluate(async()=>{await navigator.serviceWorker.ready;});
+  await page.waitForFunction(()=>!!navigator.serviceWorker.controller);
+  await context.setOffline(true);
+  await page.reload();
+  await editor.waitFor();
+  assert.match(await editor.innerText(),/Naskah revisi/);
+  await context.setOffline(false);
+  console.log('PASS: offline app shell and manuscript reload');
   const other=await context.newPage();
   await other.goto(url);
   await other.getByRole('heading',{name:'FICTIFY sudah terbuka'}).waitFor();

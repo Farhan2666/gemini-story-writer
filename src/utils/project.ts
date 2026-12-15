@@ -1,6 +1,8 @@
 import { get, set, setMany, del, keys, update } from 'idb-keyval';
 import { KEYS, getNodes, getNovelMeta, getCharacters, getWorldview, getNotes, getRelationships, getMindmapPositions, getBookCover } from './storage';
 import type { StoryNode, NovelMeta, Character, Relationship, SceneInfo } from '../types';
+import { BIBLE_KEY,normalizeBible,getStoryBible } from './storyBible';
+import type { StoryBible } from './storyBible';
 
 export type ProjectSnapshot = {
   version: '4.0';
@@ -14,6 +16,7 @@ export type ProjectSnapshot = {
   bookCover: string | null;
   writingStyle: string;
   chatHistory?: {role:'user'|'model';text:string}[];
+  storyBible?: StoryBible;
 };
 export type Workspace = { id: string; title: string; updatedAt: string; snapshot: ProjectSnapshot };
 const LIBRARY = 'fictify-workspaces-v1';
@@ -95,7 +98,7 @@ export function normalizeProject(input: unknown): ProjectSnapshot {
   const positions = raw.mindmapPositions && typeof raw.mindmapPositions === 'object' ? Object.fromEntries(Object.entries(raw.mindmapPositions).filter(([,p]) => p && Number.isFinite(p.x) && Number.isFinite(p.y))) as ProjectSnapshot['mindmapPositions'] : {};
   const cover = typeof raw.bookCover === 'string' && /^(https?:\/\/|data:image\/(png|jpeg|webp);base64,)/i.test(raw.bookCover) ? raw.bookCover : null;
   const chatHistory=Array.isArray(raw.chatHistory)?raw.chatHistory.filter(m=>m && (m.role==='user'||m.role==='model') && typeof m.text==='string').slice(-100):[];
-  return { version:'4.0', nodes, novelMeta:meta ?? null, characters, world, notes:typeof raw.notes === 'string' ? raw.notes : '', relationships, mindmapPositions:positions, bookCover:cover, chatHistory, writingStyle:typeof raw.writingStyle === 'string' && ['lugas','puitis','kasual','epik','gelap'].includes(raw.writingStyle) ? raw.writingStyle : 'puitis' };
+  return { version:'4.0', nodes, novelMeta:meta ?? null, characters, world, notes:typeof raw.notes === 'string' ? raw.notes : '', relationships, mindmapPositions:positions, bookCover:cover, chatHistory, storyBible:normalizeBible(raw.storyBible), writingStyle:typeof raw.writingStyle === 'string' && ['lugas','puitis','kasual','epik','gelap'].includes(raw.writingStyle) ? raw.writingStyle : 'puitis' };
 }
 function legacy<T>(key:string, fallback:T):T {
   try { const value=localStorage.getItem(key); return value===null ? fallback : JSON.parse(value) as T; } catch { return fallback; }
@@ -108,6 +111,7 @@ export async function captureProject(nodes?:StoryNode[], meta?:NovelMeta|null):P
     bookCover:await getBookCover(),
     writingStyle:localStorage.getItem('fictify-writing-style') || 'puitis',
     chatHistory:legacy('fictify-chat-'+activeWorkspaceId(),[]),
+    storyBible:await getStoryBible(),
   };
 }
 export async function restoreProject(input:unknown, before?:ProjectSnapshot, targetId=activeWorkspaceId(), library?:Workspace[]) {
@@ -119,7 +123,7 @@ export async function restoreProject(input:unknown, before?:ProjectSnapshot, tar
     [RECOVERY+'-'+previousId,previous],[ACTIVE,targetId],
     [KEYS.NODES,p.nodes],[KEYS.NOVEL_META,p.novelMeta],[KEYS.CHARACTERS,p.characters],
     [KEYS.WORLDVIEW,p.world],[KEYS.NOTES,p.notes],[KEYS.RELATIONSHIPS,p.relationships],
-    [KEYS.MINDMAP_POSITIONS,p.mindmapPositions],[KEYS.BOOK_COVER,p.bookCover],
+    [KEYS.MINDMAP_POSITIONS,p.mindmapPositions],[KEYS.BOOK_COVER,p.bookCover],[BIBLE_KEY,normalizeBible(p.storyBible)],
   ];
   if (library) entries.push([LIBRARY,library]);
   await setMany(entries);

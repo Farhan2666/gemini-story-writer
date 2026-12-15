@@ -5,6 +5,8 @@ import type { PlotBab, WritingStyle } from '../utils/novelGenerator';
 
 interface OutlinerProps {
   onPlotGenerated: (premise: string, plotInduk: PlotBab[]) => void;
+  existing?:{premise:string;plotInduk:PlotBab[]}|null;
+  onUpdate:(premise:string,plot:PlotBab[])=>void;
   writingStyle: WritingStyle;
   onWritingStyleChange: (style: WritingStyle) => void;
 }
@@ -19,8 +21,10 @@ const WRITING_STYLE_OPTIONS: { value: WritingStyle; label: string }[] = [
   { value: 'gelap', label: 'Gelap' },
 ];
 
-export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyleChange }: OutlinerProps) {
-  const [premise, setPremise] = useState('');
+export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyleChange,existing,onUpdate }: OutlinerProps) {
+  const [premise, setPremise] = useState(existing?.premise||'');
+  const [preview,setPreview]=useState<PlotBab[]>(existing?.plotInduk.map(p=>({...p}))||[]);
+  const [editingExisting,setEditingExisting]=useState(Boolean(existing));
   const [babCount, setBabCount] = useState(10);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage,setErrorMessage]=useState('');
@@ -35,8 +39,8 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
     try {
       const plotInduk = await generatePlotOutline(premise, babCount);
       if(!mounted.current)return;
-      onPlotGenerated(premise, plotInduk);
-      setPremise('');
+      setPreview(plotInduk);
+      setEditingExisting(false);
     } catch (error: any) {
       console.error(error);
       if(mounted.current)setErrorMessage(error.message||'Gagal membuat outline.');
@@ -122,7 +126,7 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
                 ) : (
                   <>
                     <Sparkles className="w-5 h-5" />
-                    <span>Generate Plot & Mulai Bab 1</span>
+                    <span>Buat pratinjau kerangka</span>
                   </>
                 )}
               </button>
@@ -138,6 +142,7 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
           </div>
         </div>
       </div>
+    {!!preview.length&&<section className="w-full max-w-3xl mx-auto mt-5 space-y-3"><header className="flex flex-wrap gap-2 items-center justify-between"><div><h2 className="text-xl font-semibold">{editingExisting?'Kerangka aktif':'Pratinjau kerangka baru'}</h2><p className="text-xs text-gray-400">Periksa tujuan, konflik, ending dan arc sebelum menyimpan.</p></div><button disabled={isLoading||!premise.trim()||preview.some(p=>!p.title.trim()||!p.goal.trim()||!p.ending.trim())} onClick={()=>{if(editingExisting)onUpdate(premise,preview);else onPlotGenerated(premise,preview)}} className="rounded-lg bg-purple-600 px-4 py-2 text-white text-sm disabled:opacity-40">{editingExisting?'Simpan perubahan kerangka':'Gunakan kerangka ini'}</button></header>{preview.map((p,i)=><article key={i} className="rounded-xl border border-gray-800 bg-gray-900/60 p-4 space-y-2"><p className="text-xs text-purple-300">Bab {i+1}</p>{([['title','Judul'],['arc','Arc / volume'],['story_beat','Peristiwa utama'],['goal','Tujuan'],['ending','Ending']] as const).map(([k,label])=><label key={k} className="block text-xs text-gray-400">{label}<textarea value={p[k]||''} onChange={e=>setPreview(prev=>prev.map((x,j)=>j===i?{...x,[k]:e.target.value}:x))} rows={k==='title'||k==='arc'?1:2} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-950 p-2 text-sm text-gray-100"/></label>)}</article>)}</section>}
     {errorMessage&&<p role="alert" className="max-w-xl mx-auto px-4 py-3 text-amber-300 text-sm">{errorMessage}</p>}
 </div>
   );

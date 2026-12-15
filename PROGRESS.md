@@ -1,16 +1,17 @@
-# FICTIFY checkpoint
+# FICTIFY checkpoint — Batch 3
 Date: 2026-12-15 (Asia/Jakarta)
-Production remains a936d0764b8ace5831dcf3ffc510d8803599b150 until merge.
-Branch: feat/local-first-studio. Base of batch 2: 3fbffbf4aa6fbbc0d71725c3d83a843d5bc55e72.
-User decisions: local-only storage, no required account/cloud backend; major batch pushes rather than one push per small change.
-Previous CI run 49446691339: npm ci succeeded; build failed only on unused chapterCount (TS6133).
-Batch 2 source changes:
-- Uses chapterCount; removes unused old export imports.
-- Atomic IndexedDB archive/active workspace/recovery transaction, per-workspace recovery and chat snapshot, legacy migration, startup failure handling, browser Web Locks tab protection where supported.
-- Chapter and generated lore persisted in one transaction; isolate outline generations; guard active chapter and edits during generation, prevent duplicate indexes after deleting middle chapters.
-- Canonical IndexedDB character/world/notes/mind map, bounded context, AI preview keyed by chapter, non-destructive audit.
-- Timeline & Continuity Studio: per-chapter time/location/POV/events/status, search, sampled AI audit with scope and no automatic manuscript edits.
-- Full-novel TXT/HTML and print-to-PDF with contents, chapter order and sanitized HTML. Editor format toolbar, sidebar search, responsive header, lower motion.
-- Browser smoke test for initial writing, autosave/reload, timeline/backup, project isolation, tab protection, mobile navigation.
-Verification: new batch needs CI build and browser test; live AI requests, all migrations and full production QA still unverified. No deploy or merge until checks pass.
-Known constraints: Web Locks is browser-dependent; browser storage can be cleared; external AI and cover need internet; timeline audit samples content and cannot guarantee no plot holes; not a fully offline PWA; DOCX/EPUB export not yet implemented. Preserve legacy files and verify upgrade before merging.
+Branch feat/local-first-studio. Production remains a936d0764b8ace5831dcf3ffc510d8803599b150 until verified merge.
+Base batch 2: ffa736130b5a6b54561f9bb94b286d1ed1d459af. CI run 49447617923: npm ci and TypeScript/Vite build PASS; Playwright Chromium setup FAIL because ubuntu-latest resolved to unsupported ubuntu-26.04. Browser tests were skipped.
+Batch 3 candidate:
+- Pin runner Ubuntu 24.04; retain pinned Playwright. Extend smoke test with literal find/replace, ZIP checks for EPUB/DOCX, and offline reload.
+- Story Bible stored in IndexedDB and backed up per workspace; writing brief, genre, reader, language, POV/tense, approximate target length, user style examples and custom rules, manually tracked narrative promises/payoffs.
+- Character profiles include personality, motivation, weakness, speech, secrets, character arc. Author controls remain editable.
+- Relevance-ranked local story memory includes recent and matching older chapters under a budget; no vector server or model training. Used by chapter generation, AI copilot and chat. Excludes later chapters from writer's context. Editing summarized chapters invalidates stale summaries.
+- Outline preview before creation; edit existing outline and arc/volume labels without replacing manuscript.
+- Selected-text AI revision, before/after preview, full-project recovery snapshot before applying, chapter-bound preview, reset undo history between chapters.
+- Literal search/replace across chapters, backup before replacement; does not match across separate formatted text nodes.
+- Local native EPUB3 and DOCX package generation (basic prose formatting, no advanced typesetting, needs reader validation).
+- Build-generated service worker caches versioned static app assets, not external AI requests; web manifest, offline indicator, no remote font dependency. Installation browser-dependent and first online visit required.
+- Refined editor surface and mobile navigation; removed obsolete cloud claims in page metadata.
+Verification pending new CI. No live provider or reader compatibility verified. No merge before build and browser regression pass.
+Constraints: local browser data can be cleared; external AI/cover requests need internet. No backend, signup, or shared API key. Legacy files retained. 

@@ -5,10 +5,14 @@ import { buildCharacterContext, buildWorldContext, WRITING_STYLE_PROMPTS } from 
 import type { WritingStyle } from '../utils/novelGenerator';
 import { useRef, useEffect, useState } from 'react';
 import { escapeHTML } from '../utils/project';
-import { getNovelMeta } from '../utils/storage';
+import { getNovelMeta,getNodes } from '../utils/storage';
+import { writingBrief } from '../utils/storyBible';
+import { buildStoryMemory } from '../utils/storyMemory';
 
 interface AIPanelProps {
   editor: Editor | null;
+  chapterId:string;
+  onBeforeApply:()=>Promise<void>;
   isGenerating: boolean;
   setIsGenerating: (val: boolean) => void;
   previousChapterTitle?: string;
@@ -17,7 +21,7 @@ interface AIPanelProps {
 }
 
 export default function AIPanel({ 
-  editor, 
+  editor, chapterId,onBeforeApply,
   isGenerating, 
   setIsGenerating,
   previousChapterTitle,
@@ -26,7 +30,7 @@ export default function AIPanel({
 }: AIPanelProps) {
 
   const [notice,setNotice]=useState('');
-  const [proposal, setProposal] = useState<{text:string; original:string; mode:string} | null>(null);
+  const [proposal, setProposal] = useState<{text:string; original:string; mode:string; from?:number;to?:number;before?:string} | null>(null);
   const isMounted = useRef(true);
 
   // Bersihkan timeout saat komponen dilepas untuk menghindari kebocoran memori
@@ -49,36 +53,19 @@ export default function AIPanel({
     return '';
   };
 
-  const buildNovelMetaContext = async (): Promise<string> => {
-    try {
-      const meta = await getNovelMeta();
-      if (!meta) return '';
-      let result = '';
-
-      result += `PLOT UTAMA NOVEL (${meta.plotInduk.length} bab):\n`;
-      meta.plotInduk.forEach((plot: any, i: number) => {
-        const status = i < meta.generatedBabCount ? '[SUDAH DITULIS]' : (i === meta.generatedBabCount ? '[SEDANG DITULIS]' : '[BELUM]');
-        result += `  Bab ${i + 1}: ${plot.title} ${status}\n`;
-      });
-
-      const summaries = Object.entries(meta.chapterSummaries || {});
-      if (summaries.length > 0) {
-        result += '\nRINGKASAN BAB-BAB SEBELUMNYA (Rolling Memory):\n';
-        summaries.forEach(([, summary]) => {
-          result += `- ${summary}\n`;
-        });
-      }
-
-      return result;
-    } catch {
-      return '';
-    }
+  const buildNovelMetaContext = async (query:string): Promise<string> => {
+    const [meta,nodes]=await Promise.all([getNovelMeta(),getNodes()]);
+    const current=nodes.find(n=>n.id===chapterId);
+    const plot=current?.outlineIndex!==undefined?meta?.plotInduk[current.outlineIndex]:undefined;
+    return ['Premis: '+(meta?.premise||''),'Rencana bab: '+JSON.stringify(plot||{}),buildStoryMemory(nodes,meta,query,chapterId)].join('\n');
   };
 
   const generateAI = async (promptType: string) => {
     if (!editor || isGenerating) return;
 
     const original = editor.getHTML();
+    const {from,to}=editor.state.selection;
+    const selected=editor.state.doc.textBetween(from,to,'\n');
     setProposal(null);
     setNotice('');
     setIsGenerating(true);
@@ -86,6 +73,14 @@ export default function AIPanel({
       const characterContext = await buildCharacterContext();
       const worldContext = await buildWorldContext();
       const currentText = editor.getText();
+      const brief=await writingBrief();
+      if(promptType==='selection'){
+        if(!selected.trim())throw new Error('Pilih teks di editor terlebih dahulu.');
+        if(selected.length>12000)throw new Error('Pilih teks yang lebih pendek.');
+        const result=await generateAIContent([{role:'user',text:selected}],0.3,'Revisi hanya teks terpilih. Pertahankan fakta, suara tokoh, dan bahasa naskah. Balas hanya teks pengganti. Aturan penulis: '+brief);
+        if(isMounted.current)setProposal({text:result,original,mode:'selection',from,to,before:selected});
+        return;
+      }
       if (promptType==='improve' && currentText.length>30000) throw new Error('Bab terlalu panjang untuk satu revisi aman. Pilih bab yang lebih pendek.');
       const chapterSummary = getChapterSummary();
 
@@ -118,7 +113,7 @@ export default function AIPanel({
       }
 
       if (promptType === 'continue') {
-        const novelMetaContext = (await buildNovelMetaContext()).slice(-24000);
+        const novelMetaContext = (await buildNovelMetaContext(currentText.slice(-6000))).slice(-24000);
 
         const styleInstruction = WRITING_STYLE_PROMPTS[writingStyle];
         const styleRule = writingStyle === 'puitis'
@@ -157,7 +152,7 @@ Lanjutkan cerita di atas sebanyak 2-3 paragraf berikutnya. Langsung mulai dari k
         const aiResult = await generateAIContent(
           [{ role: 'user', text: 'Lanjutkan cerita berdasarkan konteks yang diberikan.' }],
           0.7,
-          masterSystemPrompt
+          masterSystemPrompt+'\nAturan penulis: '+brief
         );
 
         if (isMounted.current) setProposal({text:aiResult,original,mode:'continue'});
@@ -178,9 +173,9 @@ ATURAN PERBAIKAN:
           systemPrompt
         );
 
-        if (isMounted.current) setProposal({text:aiResult,original,mode:'improve'});
+        if (isMounted.current) setProposal({text:aiResult,original,mode:'improve',before:currentText});
       } else if (promptType === 'idea') {
-        const novelMetaContext = (await buildNovelMetaContext()).slice(-24000);
+        const novelMetaContext = (await buildNovelMetaContext(currentText.slice(-6000))).slice(-24000);
         const systemPrompt = `Anda adalah seorang kreator cerita yang jenius dan out-of-the-box. Berdasarkan konteks dunia, karakter, dan cerita yang ada, berikan 3 ide konflik atau plot twist orisinal yang mengejutkan dan tidak klise.
 
 ${worldContext ? `${worldContext}\n` : ''}${characterContext}
@@ -204,12 +199,19 @@ LANGUAGE RULE: Provide your ideas in the EXACT SAME LANGUAGE as the provided sto
     }
   };
 
-  const applyProposal = () => {
+  const applyProposal = async () => {
     if (!editor || !proposal || editor.getHTML() !== proposal.original) { setNotice('Naskah berubah. Buat saran baru agar tidak menimpa tulisan.'); return; }
     const html = proposal.text.split(/\n+/).filter(p=>p.trim()).map(p=>'<p>'+escapeHTML(p)+'</p>').join('');
-    if (proposal.mode === 'improve') { if (!confirm('Ganti isi bab dengan hasil revisi? Gunakan Undo bila perlu.')) return; editor.commands.setContent(html); }
+    if ((proposal.mode==='improve'||proposal.mode==='selection')&&!confirm('Terapkan revisi? Versi sebelumnya akan dicadangkan.')) return;
+    setIsGenerating(true);
+    try {
+    try {await onBeforeApply();}catch{setNotice('Cadangan gagal; revisi tidak diterapkan.');return;}
+    if(!isMounted.current||editor.getHTML()!==proposal.original){setNotice('Naskah berubah. Revisi dibatalkan.');return;}
+    if(proposal.mode==='selection'&&proposal.from!==undefined&&proposal.to!==undefined)editor.chain().focus().insertContentAt({from:proposal.from,to:proposal.to},escapeHTML(proposal.text).replace(/\n/g,'<br>')).run();
+    else if (proposal.mode === 'improve') editor.commands.setContent(html);
     else editor.chain().focus('end').insertContent(html).run();
     setProposal(null);
+    }finally{setIsGenerating(false);}
   };
   return (
     <div className="w-full min-h-0 overflow-y-auto bg-gray-950 border-l border-gray-800 p-4 flex flex-col">
@@ -248,12 +250,14 @@ LANGUAGE RULE: Provide your ideas in the EXACT SAME LANGUAGE as the provided sto
       <div className="mt-8 p-4 bg-gray-900 rounded-lg border border-gray-800 text-sm text-gray-400 leading-relaxed">
         <p>💡 <b>Kecerdasan Konteks:</b> Saat Anda menekan "Lanjutkan Cerita", AI akan diam-diam membaca profil karakter dan aturan dunia Anda terlebih dahulu!</p>
       </div>
+      <button disabled={isGenerating} onMouseDown={e=>e.preventDefault()} onClick={()=>void generateAI('selection')} className="mt-3 w-full rounded-lg bg-gray-800 border border-gray-700 px-3 py-3 text-sm hover:bg-gray-700 disabled:opacity-40">Revisi teks terpilih</button>
       {notice && <p role="alert" className="mt-3 text-xs text-amber-300">{notice}</p>}
       {proposal && <section className="mt-4 rounded-xl border border-purple-500/30 p-3 space-y-3">
         <h3 className="font-semibold text-sm">Pratinjau saran AI</h3>
-        <p className="whitespace-pre-wrap text-sm max-h-64 overflow-y-auto">{proposal.text}</p>
+        {proposal.before&&<details className="text-xs text-gray-400"><summary>Sebelum revisi</summary><p className="whitespace-pre-wrap max-h-40 overflow-y-auto mt-2">{proposal.before}</p></details>}
+        <p className="text-xs text-purple-300">Pratinjau hasil</p><p className="whitespace-pre-wrap text-sm max-h-64 overflow-y-auto">{proposal.text}</p>
         <div className="flex flex-wrap gap-2">
-          {proposal.mode !== 'idea' && <button className="rounded-lg bg-purple-600 px-3 py-2 text-white text-sm" onClick={applyProposal}>Terapkan</button>}
+          {proposal.mode !== 'idea' && <button className="rounded-lg bg-purple-600 px-3 py-2 text-white text-sm" disabled={isGenerating} onClick={()=>void applyProposal()}>Terapkan</button>}
           <button className="rounded-lg border border-gray-600 px-3 py-2 text-sm" onClick={()=>setProposal(null)}>Tutup</button>
         </div>
       </section>}

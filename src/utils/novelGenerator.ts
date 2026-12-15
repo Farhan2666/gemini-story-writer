@@ -1,5 +1,6 @@
 import { generateAIContent, sanitizeJSONResponse } from './ai';
 import { plainText } from './project';
+import { writingBrief } from './storyBible';
 import { getCharacters, getRelationships, getWorldview } from './storage';
 
 // ─── Writing Style ───────────────────────────────────────────────────────────
@@ -22,6 +23,7 @@ export interface ChapterMeta {
   story_beat: string;
   goal: string;
   ending: string;
+  arc?: string;
 }
 
 export type PlotBab = ChapterMeta;
@@ -62,7 +64,7 @@ export function emptyLoreState(): NovelLoreState {
 export async function buildCharacterContext(): Promise<string> {
   const [chars,rels]=await Promise.all([getCharacters(),getRelationships()]);
   const names=new Map(chars.map(c=>[c.id,c.name]));
-  const profiles=chars.map(c=>'- '+c.name+' ('+(c.role||'Figuran')+'): '+(c.background||''));
+  const profiles=chars.map(c=>'- '+c.name+' ('+(c.role||'Figuran')+'): '+(c.background||'')+' | '+Object.entries({personality:c.personality,motivation:c.motivation,weakness:c.weakness,voice:c.voice,secret:c.secret,arc:c.arc}).filter(([,v])=>v).map(([k,v])=>k+': '+v).join('; '));
   const links=rels.filter(r=>names.has(r.fromId)&&names.has(r.toId)).map(r=>'- '+names.get(r.fromId)+' ↔ '+names.get(r.toId)+': '+r.type);
   return ['DAFTAR KARAKTER:',...profiles,'HUBUNGAN:',...links].join('\n');
 }
@@ -77,7 +79,7 @@ export async function generatePlotOutline(premise: string, targetBabCount: numbe
   const characterContext = await buildCharacterContext();
   const worldContext = await buildWorldContext();
 
-  const systemPrompt = `You are a master narrative designer. Generate a plot outline for a novel. You must output a valid JSON object where each key represents a chapter (e.g., 'chapter_1') and the value matches this exact interface: { title: string, chapter_type: 'Action/Scene' | 'Reaction/Sequel', story_beat: string, goal: string, ending: string }. 
+  const systemPrompt = `Author's writing brief: ${await writingBrief()}\nYou are a master narrative designer. Generate a plot outline for a novel. You must output a valid JSON object where each key represents a chapter (e.g., 'chapter_1') and the value matches this exact interface: { title: string, chapter_type: 'Action/Scene' | 'Reaction/Sequel', story_beat: string, goal: string, ending: string }. 
 STRICT RULES:
 1. Map out the story beats logically across the total requested chapters (e.g., Setup, Inciting Incident, Midpoint, Climax, Resolution).
 2. Choose the chapter type according to narrative needs. Vary pacing organically; do not force alternating chapter types or artificial cliffhangers.
@@ -150,7 +152,7 @@ export async function generateChapter(
   memory = '',
 ): Promise<string> {
   const previousChapterText = plainText(previousChapterContent || '').slice(-12000);
-  const systemPrompt = `You are an expert novelist. Write the next chapter of the story.
+  const systemPrompt = `Author's writing brief (genre, POV, tone, approximate length, canon, and unresolved threads): ${await writingBrief()}\nFollow the author's explicit language preference when set. Do not disclose secrets prematurely.\nYou are an expert novelist. Write the next chapter of the story.
 [CHAPTER METADATA]:
 - Title: ${chapterMeta.title}
 - Type: ${chapterMeta.chapter_type}
@@ -176,7 +178,7 @@ STRICT RULES:
 Write ONLY the story content.
 
 [LANGUAGE RULE]
-You MUST write the chapter narrative and dialogue in the EXACT SAME LANGUAGE as the provided 'previous chapter content' and 'chapter metadata'. Mirror the language context naturally.
+Unless the writing brief specifies a language, write the narrative in the same language as the previous chapter and metadata. Mirror the language context naturally.
 
 [GAYA BAHASA]
 ${WRITING_STYLE_PROMPTS[writingStyle]}`;

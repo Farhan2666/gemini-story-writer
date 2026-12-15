@@ -1,7 +1,9 @@
 import { useState, useRef, useEffect } from 'react';
 import { Bot, User, Send, Loader2 } from 'lucide-react';
 import { generateAIContent } from '../utils/ai';
-import { getNovelMeta } from '../utils/storage';
+import { getNovelMeta,getNodes } from '../utils/storage';
+import { writingBrief } from '../utils/storyBible';
+import { buildStoryMemory } from '../utils/storyMemory';
 import { buildCharacterContext,buildWorldContext } from '../utils/novelGenerator';
 import { activeWorkspaceId } from '../utils/project';
 
@@ -47,7 +49,7 @@ export default function AIChatPanel() {
       // Build Rich Context
       const [characterContext,worldContext]=await Promise.all([buildCharacterContext(),buildWorldContext()]);
       const meta = await getNovelMeta();
-      const memory = meta ? JSON.stringify({premise:meta.premise,outline:meta.plotInduk,summaries:meta.chapterSummaries,lore:meta.loreState}).slice(-30000) : '';
+      const memory = 'Premis: '+(meta?.premise||'')+'\n'+buildStoryMemory(await getNodes(),meta,userMsg)+'\nAturan penulis: '+await writingBrief();
       const systemPrompt = `Anda adalah Co-Writer AI untuk novel fiksi. Anda memahami dunia, karakter, dan relasi mereka secara mendalam.
 
 ${worldContext ? `${worldContext}\n` : ''}${characterContext ? `${characterContext}\n` : ''}

@@ -4,11 +4,14 @@ import { Plus, User, Trash2, Edit3, X, Check } from 'lucide-react';
 import type { Character } from '../types';
 import { getCharacters, setCharacters as persistCharacters } from '../utils/storage';
 
+const emptyCharacter={name:'',role:'',background:'',imageUrl:'',personality:'',motivation:'',weakness:'',voice:'',secret:'',arc:''};
+const profileFields=[['personality','Kepribadian'],['motivation','Motivasi'],['weakness','Kelemahan / ketakutan'],['voice','Gaya bicara / dialog'],['secret','Rahasia (jangan ungkap terlalu awal)'],['arc','Perkembangan karakter']] as const;
+
 export default function CharacterManager() {
   const [characters, setCharacters] = useState<Character[]>([]);
   const [isAdding, setIsAdding] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [newChar, setNewChar] = useState({ name: '', role: '', background: '', imageUrl: '' });
+  const [newChar, setNewChar] = useState({...emptyCharacter});
   const [brokenImages, setBrokenImages] = useState<Set<string>>(new Set());
 
   useEffect(() => {
@@ -29,12 +32,12 @@ export default function CharacterManager() {
       ...newChar
     };
     saveCharacters([...characters, char]);
-    setNewChar({ name: '', role: '', background: '', imageUrl: '' });
+    setNewChar({...emptyCharacter});
     setIsAdding(false);
   };
 
   const handleEdit = (char: Character) => {
-    setNewChar({ name: char.name, role: char.role, background: char.background, imageUrl: char.imageUrl || '' });
+    setNewChar({...emptyCharacter,name:char.name,role:char.role,background:char.background,imageUrl:char.imageUrl||'',personality:char.personality||'',motivation:char.motivation||'',weakness:char.weakness||'',voice:char.voice||'',secret:char.secret||'',arc:char.arc||''});
     setEditingId(char.id);
     setIsAdding(false);
   };
@@ -42,12 +45,12 @@ export default function CharacterManager() {
   const handleSaveEdit = () => {
     if (!newChar.name || !editingId) return;
     saveCharacters(characters.map(c => c.id === editingId ? { ...c, ...newChar } : c));
-    setNewChar({ name: '', role: '', background: '', imageUrl: '' });
+    setNewChar({...emptyCharacter});
     setEditingId(null);
   };
 
   const handleCancel = () => {
-    setNewChar({ name: '', role: '', background: '', imageUrl: '' });
+    setNewChar({...emptyCharacter});
     setIsAdding(false);
     setEditingId(null);
   };
@@ -120,6 +123,7 @@ export default function CharacterManager() {
                   placeholder="Ceritakan sifatnya, senjatanya, atau masa lalunya agar AI bisa menirunya..."
                 />
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{profileFields.map(([key,label])=><label key={key} className="block text-xs text-gray-400 space-y-1">{label}<textarea value={newChar[key]} maxLength={2000} onChange={e=>setNewChar({...newChar,[key]:e.target.value})} className="w-full min-h-20 rounded-lg border border-gray-700 bg-gray-900 p-2 text-sm text-gray-100"/></label>)}</div>
               <div className="flex justify-end gap-3">
                 <button onClick={handleCancel} className="px-4 py-2 text-gray-400 hover:text-gray-200">Batal</button>
                 <button onClick={handleAdd} className="px-4 py-2 bg-purple-600 hover:bg-purple-500 text-white rounded-md">Simpan Karakter</button>
@@ -175,6 +179,7 @@ export default function CharacterManager() {
                   placeholder="Ceritakan sifatnya, senjatanya, atau masa lalunya agar AI bisa menirunya..."
                 />
               </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">{profileFields.map(([key,label])=><label key={key} className="block text-xs text-gray-400 space-y-1">{label}<textarea value={newChar[key]} maxLength={2000} onChange={e=>setNewChar({...newChar,[key]:e.target.value})} className="w-full min-h-20 rounded-lg border border-gray-700 bg-gray-900 p-2 text-sm text-gray-100"/></label>)}</div>
               <div className="flex justify-end gap-3">
                 <button onClick={handleCancel} className="px-4 py-2 text-gray-400 hover:text-gray-200 flex items-center gap-1">
                   <X className="w-4 h-4" /> Batal
@@ -214,6 +219,7 @@ export default function CharacterManager() {
               <p className="text-sm text-gray-400 mt-3 line-clamp-4 leading-relaxed">
                 {char.background || 'Tidak ada deskripsi.'}
               </p>
+              <div className="mt-3 flex flex-wrap gap-1.5">{profileFields.filter(([key])=>char[key]).map(([key,label])=><span key={key} className="text-xs rounded-md bg-gray-900 px-2 py-1 text-gray-400">{label}</span>)}</div>
             </div>
           ))}
           {characters.length === 0 && !isAdding && (

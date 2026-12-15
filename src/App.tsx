@@ -1,5 +1,6 @@
 import React, { useEffect, Suspense, lazy, useRef, useState } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
+import { EditorState } from '@tiptap/pm/state';
 import StarterKit from '@tiptap/starter-kit';
 import Placeholder from '@tiptap/extension-placeholder';
 import { 
@@ -12,6 +13,8 @@ import {
 
 import AIPanel from './components/AIPanel';
 import EditorToolbar from './components/EditorToolbar';
+import ManuscriptSearch,{replaceTextInHTML} from './components/ManuscriptSearch';
+import { exportBook } from './utils/bookExport';
 import { orderedChapters,manuscriptHTML,manuscriptText,downloadManuscript,printManuscript } from './utils/publication';
 
 const CharacterManager = lazy(() => import('./components/CharacterManager'));
@@ -22,6 +25,7 @@ const Outliner = lazy(() => import('./components/Outliner'));
 const CoverGenerator = lazy(() => import('./components/CoverGenerator'));
 const LocalWorkspace = lazy(() => import('./components/LocalWorkspace'));
 const ContinuityStudio = lazy(()=>import('./components/ContinuityStudio'));
+const StoryBiblePanel=lazy(()=>import('./components/StoryBiblePanel'));
 const CharacterMindMap = lazy(() => import('./components/CharacterMindMap'));
 const APISettings = lazy(() => import('./components/APISettings'));
 
@@ -42,6 +46,8 @@ export default function App() {
   const [projectTitle,setProjectTitle]=useState('Novel Saya');
   const [characterCount,setCharacterCount]=useState(0);
   const [search,setSearch]=useState('');
+  const [online,setOnline]=useState(navigator.onLine);
+  useEffect(()=>{const change=()=>setOnline(navigator.onLine);window.addEventListener('online',change);window.addEventListener('offline',change);return()=>{window.removeEventListener('online',change);window.removeEventListener('offline',change);};},[]);
   useEffect(()=>{void listWorkspaces().then(w=>setProjectTitle(w.find(x=>x.id===activeWorkspaceId())?.title||'Novel Saya')).catch(()=>{});void getCharacters().then(c=>setCharacterCount(c.length)).catch(()=>{});},[ui.activeTab]);
   useEffect(()=>{const fail=()=>setSaveError(true);const ok=()=>setSaveError(false);window.addEventListener('fictify-save-error',fail);window.addEventListener('fictify-save-ok',ok);return()=>{window.removeEventListener('fictify-save-error',fail);window.removeEventListener('fictify-save-ok',ok);};},[]);
 
@@ -76,6 +82,8 @@ export default function App() {
         if (loadedChapter.current !== activeCh.id) {
           loadedChapter.current = activeCh.id;
           editor.commands.setContent(activeCh.content || '', { emitUpdate: false });
+          // Never allow Undo from the previous chapter to overwrite this chapter.
+          editor.view.updateState(EditorState.create({schema:editor.schema,doc:editor.state.doc,plugins:editor.state.plugins}));
           setLiveWords(editor.getText().trim().split(/\s+/).filter(Boolean).length);
         }
       }
@@ -90,13 +98,14 @@ export default function App() {
       const content = editor.getHTML();
       try { localStorage.setItem('fictify-editor-recovery', JSON.stringify({id,content})); } catch { /* IndexedDB remains available */ }
       nodesHook.updateNodeContent(id,content);
+      novelMetaHook.markChapterEdited(id);
       setLiveWords(editor.getText().trim().split(/\s+/).filter(Boolean).length);
     };
     editor.on('update',update);
     return () => { editor.off('update',update); };
-  }, [editor,nodesHook.isLoaded,nodesHook.updateNodeContent]);
+  }, [editor,nodesHook.isLoaded,nodesHook.updateNodeContent,novelMetaHook.markChapterEdited]);
 
-  useEffect(()=>{if(editor)editor.setEditable(!novelMetaHook.isGenerating);},[editor,novelMetaHook.isGenerating]);
+  useEffect(()=>{if(editor)editor.setEditable(!novelMetaHook.isGenerating,false);},[editor,novelMetaHook.isGenerating]);
   const currentNodes = () => nodesHook.nodes.map(n => n.id === loadedChapter.current && editor ? {...n,content:editor.getHTML()} : n);
   const saveStory = async () => {
     if (editor) {
@@ -110,8 +119,28 @@ export default function App() {
   const handleExport=()=>downloadManuscript(manuscriptText(currentNodes(),projectTitle),projectTitle,'txt');
   const handleExportHTML=()=>downloadManuscript(manuscriptHTML(currentNodes(),projectTitle),projectTitle,'html');
   const handleExportPDF=()=>{try{printManuscript(currentNodes(),projectTitle);}catch(e){ui.showToast(e instanceof Error?e.message:'Cetak gagal.');}};
+  const handleExportBook=async(format:'epub'|'docx')=>{try{await exportBook(currentNodes(),projectTitle,format);ui.showToast('Buku diekspor.');}catch(e){ui.showToast(e instanceof Error?e.message:'Ekspor gagal.');}};
 
   const snapshot = () => captureProject(currentNodes(),novelMetaHook.novelMeta);
+  const replaceAll=async(query:string,value:string,sensitive:boolean)=>{
+    if(!editor||novelMetaHook.isGenerating)throw new Error('Editor sedang bekerja.');
+    const before=currentNodes();
+    const initial=editor.getHTML();
+    const initialId=loadedChapter.current;
+    novelMetaHook.setIsGenerating(true);
+    try {
+    await saveLocalRevision(await captureProject(before,novelMetaHook.novelMeta),'Sebelum Find & Replace');
+    if(loadedChapter.current!==initialId||editor.getHTML()!==initial||JSON.stringify(currentNodes())!==JSON.stringify(before))throw new Error('Naskah berubah. Ulangi pencarian.');
+    const next=before.map(n=>n.type==='chapter'?{...n,content:replaceTextInHTML(n.content||'',query,value,sensitive).html}:n);
+    const active=next.find(n=>n.id===loadedChapter.current);
+    await persistNodes(next);
+    try{localStorage.removeItem('fictify-editor-recovery')}catch{/* saved in IndexedDB */}
+    if(active)editor.commands.setContent(active.content||'',{emitUpdate:false});
+    nodesHook.setNodes(next);
+    setLiveWords(editor.getText().trim().split(/\s+/).filter(Boolean).length);
+    if(novelMetaHook.novelMeta)novelMetaHook.saveNovelMeta({...novelMetaHook.novelMeta,memoryStale:true,chapterSummaries:{}});
+    }finally{novelMetaHook.setIsGenerating(false);}
+  };
   const snapshotRef=useRef(snapshot);
   snapshotRef.current=snapshot;
   const generatingRef=useRef(novelMetaHook.isGenerating);
@@ -212,6 +241,8 @@ export default function App() {
     }
     if (ui.activeTab === 'outliner') {
       return <Outliner
+        existing={m}
+        onUpdate={(premise,plotInduk)=>{if(m&&!novelMetaHook.isGenerating){novelMetaHook.saveNovelMeta({...m,premise,plotInduk});ui.showToast('Kerangka diperbarui tanpa mengubah naskah.');}}}
         writingStyle={ui.writingStyle}
         onWritingStyleChange={ui.setWritingStyle}
         onPlotGenerated={(premise, plotInduk) =>
@@ -229,6 +260,7 @@ export default function App() {
     if (ui.activeTab === 'mindmap') {
       return <CharacterMindMap />;
     }
+    if (ui.activeTab === 'bible') return <StoryBiblePanel/>;
     if (ui.activeTab === 'continuity') return <ContinuityStudio nodes={nodesHook.nodes} meta={m} onScene={(id,scene)=>{if(!novelMetaHook.isGenerating)nodesHook.setNodes(prev=>prev.map(n=>n.id===id?{...n,scene}:n));}} onOpen={id=>{if(!novelMetaHook.isGenerating){nodesHook.setActiveChapterId(id);ui.setActiveTab('chapter');}}}/>;
     if (ui.activeTab === 'cloud') {
       return (
@@ -239,7 +271,7 @@ export default function App() {
         <div className={`flex-1 overflow-auto p-3 sm:p-6 lg:p-8 relative transition-all duration-500 ${ui.isZenMode ? 'bg-black' : ''}`}>
         <div className={`max-w-3xl mx-auto rounded-xl shadow-xl overflow-hidden relative transition-all duration-500 ${ui.isZenMode ? 'bg-black border-transparent' : 'bg-gray-800/30 border border-gray-700/50'}`}>
            
-            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-gray-700/30 text-xs text-gray-400"><span>{chapterCount} bab · {totalWords.toLocaleString('id-ID')} kata dalam novel</span><span role="status" className={saveError?'text-red-400':'text-emerald-400'}>{saveError?'Penyimpanan gagal — unduh backup':'Autosave aktif'}</span></div>
+            <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-gray-700/30 text-xs text-gray-400"><span>{chapterCount} bab · {totalWords.toLocaleString('id-ID')} kata dalam novel{!online?' · Offline':''}</span><span role="status" className={saveError?'text-red-400':'text-emerald-400'}>{saveError?'Penyimpanan gagal — unduh backup':'Autosave aktif'}</span></div>
             {m && (
              <div className="px-4 py-3 flex flex-wrap gap-3 items-center justify-between border-b border-gray-700/30">
                <div className="flex items-center gap-2">
@@ -299,6 +331,7 @@ export default function App() {
            )}
 
            <EditorToolbar editor={editor} disabled={novelMetaHook.isGenerating}/>
+            <ManuscriptSearch nodes={nodesHook.nodes} disabled={novelMetaHook.isGenerating} onOpen={id=>{if(!novelMetaHook.isGenerating)nodesHook.setActiveChapterId(id)}} onReplace={replaceAll}/>
            <EditorContent editor={editor} className="fictify-manuscript min-h-[60vh]" />
            
            {novelMetaHook.isGenerating && (
@@ -495,6 +528,7 @@ export default function App() {
                 </button>
               </nav>
 
+              <button onClick={()=>{if(!novelMetaHook.isGenerating){ui.setActiveTab('bible');ui.closeSidebar();}}} className="w-full rounded-lg border border-gray-800 px-3 py-2.5 text-left text-sm font-medium text-purple-300 hover:bg-purple-900/20">Story Bible &amp; Aturan AI</button>
               <button onClick={()=>{if(!novelMetaHook.isGenerating){ui.setActiveTab('continuity');ui.closeSidebar();}}} className="w-full rounded-lg border border-purple-500/20 px-3 py-2.5 text-left text-sm font-medium text-purple-300 hover:bg-purple-900/20">Timeline &amp; Kontinuitas</button>
               {/* Collapsible Story Tree Nodes */}
               <div>
@@ -572,6 +606,7 @@ export default function App() {
                  ui.activeTab === 'outliner' ? 'Pembuat Kerangka Cerita AI' :
                  ui.activeTab === 'cover' ? 'Pembuat Sampul Buku AI' :
                  ui.activeTab === 'mindmap' ? 'Peta Hubungan Tokoh' :
+                 ui.activeTab === 'bible' ? 'Story Bible' :
                  ui.activeTab === 'continuity' ? 'Timeline & Kontinuitas' :
                  ui.activeTab === 'cloud' ? 'Perpustakaan & cadangan' :
                  `Sedang Menulis: ${activeChapterTitle}`}
@@ -644,6 +679,8 @@ export default function App() {
                     <button onClick={() => { handleExportHTML(); ui.setIsExportOpen(false); }} className="w-full flex items-center gap-2 px-3 py-2 text-xs text-gray-300 hover:bg-gray-800 transition-colors text-left">
                       <Globe className="w-3.5 h-3.5 text-blue-400" /> .html (Web Page)
                     </button>
+                    <button onClick={()=>{void handleExportBook('epub');ui.setIsExportOpen(false);}} className="w-full flex items-center gap-2 px-3 py-2 text-xs text-gray-300 hover:bg-gray-800 text-left"><BookOpen className="w-3.5 h-3.5"/> EPUB (e-book)</button>
+                    <button onClick={()=>{void handleExportBook('docx');ui.setIsExportOpen(false);}} className="w-full flex items-center gap-2 px-3 py-2 text-xs text-gray-300 hover:bg-gray-800 text-left"><FileText className="w-3.5 h-3.5"/> Word (DOCX)</button>
                     <button onClick={() => { handleExportPDF(); ui.setIsExportOpen(false); }} className="w-full flex items-center gap-2 px-3 py-2 text-xs text-gray-300 hover:bg-gray-800 transition-colors text-left">
                       <FileText className="w-3.5 h-3.5 text-red-400" /> PDF (Cetak)
                     </button>
@@ -764,6 +801,8 @@ export default function App() {
                 </button>
               </div>
               <AIPanel key={nodesHook.activeChapterId}
+                chapterId={nodesHook.activeChapterId}
+                onBeforeApply={async()=>{await saveLocalRevision(await snapshot(),'Sebelum revisi AI');}}
                 editor={editor} 
                 isGenerating={novelMetaHook.isGenerating} 
                 setIsGenerating={novelMetaHook.setIsGenerating} 
