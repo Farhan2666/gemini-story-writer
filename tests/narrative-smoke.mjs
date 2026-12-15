@@ -19,9 +19,9 @@ try{
   const context=await browser.newContext({viewport:{width:1440,height:900},serviceWorkers:'block'});
   const page=await context.newPage();
   page.setDefaultTimeout(45000);
-  page.on('dialog',d=>d.accept());
+  let dialogs=0;page.on('dialog',d=>{dialogs++;d.accept()});
   const errors=[];page.on('pageerror',e=>errors.push(e.message));
-  const calls=[];let truncate=false,delayWriter=false,writerCount=0;
+  const calls=[];let truncate=false,delayWriter=false,writerCount=0,failMemory=false;
   const seed='Di ujung lorong, Lila menemukan pintu dengan ukiran burung.';
   const added=['Ia menggeser jemarinya di atas ukiran itu dan mendengar suara halus dari balik pintu. Seseorang sedang menunggu di dalam ruangan.', 'Dari celah pintu muncul cahaya biru. Lila menahan napas, lalu mengeluarkan kunci kecil yang diwariskan oleh neneknya sejak malam terakhir mereka bertemu.', 'Saat kunci berputar, Lila mendengar denting jam tua. Ia membuka pintu perlahan dan melihat sebuah tangga yang turun menuju ruang bawah tanah.'];
   let continueCount=0,continueRepeat=false,continueDelay=false,continueOverride='',continueTruncate=false;
@@ -46,7 +46,7 @@ try{
     }else if(stage==='DIRECTOR'){text='Adegan 1: tujuan dan hambatan. Adegan 2: petunjuk serta konsekuensi.';}
     else if(stage==='CRITIC'){const scores=Object.fromEntries(['continuity','prose','character','dialogue','pacing','emotion','originality','grammar'].map(k=>[k,90]));text=JSON.stringify({scores,findings:[]});}
     else if(stage==='EDITOR'){text=writerCount===1?opening:continuation;}
-    else if(stage==='MEMORY'){text=JSON.stringify({summary:'Raka menelusuri petunjuk.',facts:input.includes('Raka menyimpan kunci perak di sakunya.')?[{kind:'inventory_add',entity:'Raka',detail:'kunci perak',quote:'Raka menyimpan kunci perak di sakunya.'}]:[]});}
+    else if(stage==='MEMORY'){if(failMemory){text='not a valid memory';failMemory=false;}else text=JSON.stringify({summary:'Raka menelusuri petunjuk.',facts:input.includes('Raka menyimpan kunci perak di sakunya.')?[{kind:'inventory_add',entity:'Raka',detail:'kunci perak',quote:'Raka menyimpan kunci perak di sakunya.'}]:[]});}
     else{text='OK';}
     try{await route.fulfill({status:200,headers:{...cors,'content-type':'application/json'},body:JSON.stringify({candidates:[{finishReason,content:{parts:[{text}]}}]})});}catch{/* request can be canceled */}
   });
@@ -59,7 +59,7 @@ try{
   await page.setViewportSize({width:390,height:844});
   await editor.fill(seed);
   await waitUntil(async()=>(await db('fictify-nodes'))?.[0]?.content.includes(seed),'seed not saved');
-  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
+  await dock.getByRole('button',{name:'Perpanjang Bab Ini',exact:true}).click();
   await waitUntil(async()=>(await db('fictify-nodes'))?.[0]?.content.includes(added[0]),'continuation not saved');
   assert.equal((await editor.innerText()).split(seed).length,2);
   assert.ok((await editor.innerText()).includes(added[0]));
@@ -67,14 +67,14 @@ try{
   await dock.getByRole('combobox',{name:'Panjang kelanjutan'}).selectOption('600');
   await dock.getByRole('button',{name:'Opsi kelanjutan'}).click();
   await dock.getByRole('textbox',{name:'Arahan lanjutan'}).fill('Buat suasana lebih tegang');
-  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
+  await dock.getByRole('button',{name:'Perpanjang Bab Ini',exact:true}).click();
   await waitUntil(async()=>(await db('fictify-nodes'))?.[0]?.content.includes(added[1]),'second continuation not saved');
   assert.ok(calls.filter(c=>c.stage==='CONTINUE').at(-1).input.includes(added[0]));
   assert.ok(calls.filter(c=>c.stage==='CONTINUE').at(-1).input.includes('Buat suasana lebih tegang'));
   assert.equal((await db('fictify-nodes')).length,1);
   console.log('PASS: visible mobile direct continuation, repeat without outline, preserved source and author direction');
   await dock.getByRole('checkbox',{name:'Tinjau hasil sebelum ditambahkan'}).check();
-  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
+  await dock.getByRole('button',{name:'Perpanjang Bab Ini',exact:true}).click();
   await dock.getByRole('button',{name:'Tambahkan ke bab'}).waitFor();
   assert.ok(!(await editor.innerText()).includes(added[2]));
   await dock.getByRole('button',{name:'Tambahkan ke bab'}).click();
@@ -82,18 +82,36 @@ try{
   await page.reload();await editor.waitFor();
   assert.ok((await editor.innerText()).includes(seed));
   assert.ok((await editor.innerText()).includes(added[2]));
-  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).waitFor();
+  await dock.getByRole('button',{name:'Perpanjang Bab Ini',exact:true}).waitFor();
   continueRepeat=true;
-  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
+  await dock.getByRole('button',{name:'Perpanjang Bab Ini',exact:true}).click();
   await dock.getByText(/Kelanjutan kosong, terlalu pendek, atau hanya mengulang tulisan lama|AI mengulang bagian naskah lama/).waitFor();
   assert.equal((await editor.innerText()).split(added[0]).length,2);
   continueDelay=true;
-  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
+  await dock.getByRole('button',{name:'Perpanjang Bab Ini',exact:true}).click();
   await dock.getByRole('button',{name:'Hentikan kelanjutan'}).click();
   await dock.getByText('Proses dihentikan. Naskah tidak diubah.',{exact:true}).waitFor();
   continueDelay=false;
   assert.equal((await db('fictify-nodes')).length,1);
   console.log('PASS: optional preview, reload, echo rejection and cancel without changing manuscript');
+  // The primary next-chapter button also works without an outline.
+  const originalFree=(await db('fictify-nodes'))[0].content;
+  await page.getByRole('button',{name:'Fast',exact:true}).click();
+  await dock.getByRole('button',{name:'Buat Bab Berikutnya',exact:true}).click();
+  await page.getByText('Draf lokal · belum masuk naskah',{exact:true}).waitFor();
+  assert.equal((await db('fictify-novel-meta')).pendingDraft.title,'Bab 2');
+  const beforeFreeApprove=calls.length,dialogsBefore=dialogs;
+  await context.setOffline(true);
+  await dock.getByRole('button',{name:'Setujui Bab',exact:true}).click();
+  await waitUntil(async()=>(await db('fictify-nodes')).length===2,'freeform second chapter not saved');
+  assert.equal(calls.length,beforeFreeApprove);
+  assert.equal(dialogs,dialogsBefore);
+  assert.equal((await db('fictify-nodes'))[0].content,originalFree);
+  assert.equal((await db('fictify-nodes'))[1].title,'Bab 2');
+  await editor.getByText('Raka menyimpan kunci perak di sakunya.',{exact:false}).waitFor();
+  await context.setOffline(false);
+  writerCount=0;
+  console.log('PASS: freeform next chapter, one-click offline approval, original chapter unchanged');
   await dock.getByRole('button',{name:'Auto Novel',exact:true}).click();
   await page.getByRole('button',{name:'Buat pratinjau kerangka',exact:true}).waitFor();
   await page.setViewportSize({width:1440,height:900});
@@ -102,10 +120,10 @@ try{
   await page.locator('input[type=file][accept=".fictify,.json"]').last().setInputFiles({name:'fixture.fictify',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(snapshot))});
   await waitUntil(async()=>{try{return (await db('fictify-novel-meta'))?.outlineId==='test-outline'}catch{return false}},'import did not commit');
   await editor.waitFor();
-  await page.getByRole('button',{name:'Buat draf bab',exact:true}).waitFor();
+  await dock.getByRole('button',{name:'Buat Bab Berikutnya',exact:true}).waitFor();
   await page.evaluate(()=>{sessionStorage.setItem('fictify-api-key','mock-fixture-key');localStorage.setItem('fictify-api-provider','gemini');localStorage.setItem('fictify-api-model','gemini-2.5-flash')});
   await page.getByRole('button',{name:'Balanced',exact:true}).click();
-  await page.getByRole('button',{name:'Buat draf bab',exact:true}).click();
+  await dock.getByRole('button',{name:'Buat Bab Berikutnya',exact:true}).click();
   await page.getByText('Draf lokal · belum masuk naskah',{exact:true}).waitFor();
   assert.equal((await db('fictify-nodes')).length,1);
   assert.doesNotMatch((await db('fictify-nodes'))[0].content,/Raka menyimpan/);
@@ -113,62 +131,77 @@ try{
   assert.ok(calls.some(c=>c.stage==='CRITIC'));
   await page.reload();await editor.waitFor();
   await page.getByText('Draf lokal · belum masuk naskah',{exact:true}).waitFor();
+  const beforeFirstApprove=calls.length,firstDialogs=dialogs;
+  await page.evaluate(()=>sessionStorage.removeItem('fictify-api-key'));
   await page.getByRole('button',{name:'Setujui & simpan bab',exact:true}).click();
   await waitUntil(async()=>!(await db('fictify-novel-meta'))?.pendingDraft,'approved draft not committed');
+  assert.equal(calls.length,beforeFirstApprove);assert.equal(dialogs,firstDialogs);
+  await page.evaluate(()=>sessionStorage.setItem('fictify-api-key','mock-fixture-key'));
   const first=(await db('fictify-nodes'))[0];
   assert.equal(first.id,'opening');assert.match(first.content,/Raka menyimpan/);assert.ok(first.quality?.reviewed);
-  assert.ok((await db('fictify-novel-meta')).memoryRecords.opening.facts.some(f=>f.detail==='kunci perak'));
-  console.log('PASS: balanced generation, persisted preview, opening chapter approval and source-backed memory');
+  assert.equal((await db('fictify-novel-meta')).memoryRecords?.opening,undefined);
+  console.log('PASS: balanced generation, persisted preview and opening approval without API key');
 
   // Reload an approved chapter containing quoted dialogue to exercise canonical HTML fingerprints.
   await page.reload();await editor.waitFor();
-  await page.getByRole('button',{name:'Buat draf bab',exact:true}).waitFor();
+  await dock.getByRole('button',{name:'Buat Bab Berikutnya',exact:true}).waitFor();
   await page.getByRole('button',{name:'Fast',exact:true}).click();
   truncate=true;
-  await page.getByRole('button',{name:'Buat draf bab',exact:true}).click();
+  await dock.getByRole('button',{name:'Buat Bab Berikutnya',exact:true}).click();
   await page.getByText(/Jawaban AI terpotong oleh batas token/).waitFor();
   assert.equal((await db('fictify-nodes')).length,1);
   assert.ok(!(await db('fictify-novel-meta')).pendingDraft);
   console.log('PASS: truncated provider result rejected');
   await page.getByRole('button',{name:'Professional',exact:true}).click();
-  await page.getByRole('button',{name:'Buat draf bab',exact:true}).click();
+  await dock.getByRole('button',{name:'Buat Bab Berikutnya',exact:true}).click();
   await page.getByText('Draf lokal · belum masuk naskah',{exact:true}).waitFor();
   const staged=(await db('fictify-novel-meta')).pendingDraft;
   assert.equal(staged.outlineIndex,1);assert.ok(staged.quality.reviewed);
   assert.ok(calls.some(c=>c.stage==='DIRECTOR'));assert.ok(calls.some(c=>c.stage==='EDITOR'));
   assert.ok(calls.filter(c=>c.stage==='WRITER').some(c=>c.input.includes('kunci perak')));
   assert.equal((await db('fictify-nodes')).length,1);
-  await editor.fill('Naskah diubah setelah draf dibuat. Raka menyimpan kunci perak di sakunya. Ia memeriksa peta kota dengan hati-hati sebelum kembali ke stasiun tua bersama penjaga malam yang membawa lentera.');
-  await waitUntil(async()=>(await db('fictify-nodes'))[0].content.includes('Naskah diubah'),'edit not saved');
-  await page.getByRole('button',{name:'Setujui & simpan bab',exact:true}).click();
-  await page.getByText(/Draf berasal dari versi naskah atau bab berbeda/).waitFor();
-  assert.equal((await db('fictify-nodes')).length,1);
-  await page.getByRole('button',{name:'Buang draf',exact:true}).click();
-  await waitUntil(async()=>!(await db('fictify-novel-meta')).pendingDraft,'discard failed');
+  assert.ok((await db('fictify-novel-meta')).memoryRecords.opening.facts.some(f=>f.detail==='kunci perak'));
+  const edited='Naskah diubah setelah draf dibuat. Raka menyimpan kunci perak di sakunya.';
+  await editor.fill(edited);
+  await waitUntil(async()=>(await db('fictify-nodes'))[0].content.includes(edited),'edit not saved');
+  const beforeApprove=calls.length,approveDialogs=dialogs;
+  await dock.getByRole('button',{name:'Setujui Bab',exact:true}).click();
+  await waitUntil(async()=>(await db('fictify-nodes')).length===2&&!(await db('fictify-novel-meta')).pendingDraft,'second chapter approval failed');
+  assert.equal(calls.length,beforeApprove);assert.equal(dialogs,approveDialogs);
+  const approved=await db('fictify-nodes'),second=approved[1];
+  assert.ok(approved[0].content.includes(edited));
+  assert.equal(second.outlineIndex,1);assert.equal(second.title,plot[1].title);
   assert.ok(!(await db('fictify-novel-meta')).memoryRecords?.opening);
-  console.log('PASS: professional pipeline, stale draft rejection and chapter-specific invalidation');
-  await page.getByRole('button',{name:'Fast',exact:true}).click();
-  delayWriter=true;
-  await page.getByRole('button',{name:'Buat draf bab',exact:true}).click();
+  await waitUntil(async()=>(await editor.innerText()).includes('Raka mendengar langkah'),'did not open approved chapter');
+  console.log('PASS: changed source does not block approval; opens new chapter and preserves edits');
+  // Even from an older chapter, next chapter follows the latest written chapter.
+  await page.getByTestId('studio-sidebar').getByRole('button',{name:title,exact:true}).click();
+  await waitUntil(async()=>(await editor.innerText()).includes(edited),'first chapter navigation failed');
+  await page.getByRole('button',{name:'Balanced',exact:true}).click();
+  failMemory=true;delayWriter=true;
+  await dock.getByRole('button',{name:'Buat Bab Berikutnya',exact:true}).click();
   await page.getByText('Menulis draf',{exact:true}).waitFor();
+  assert.ok(calls.filter(c=>c.stage==='WRITER').at(-1).input.includes(plot[2].title));
   await page.getByRole('button',{name:'Batalkan proses',exact:true}).click();
   await page.getByText('Proses dibatalkan. Naskah tetap aman.',{exact:true}).waitFor();
-  assert.equal((await db('fictify-nodes')).length,1);
+  delayWriter=false;
+  assert.equal((await db('fictify-nodes')).length,2);
   assert.ok(!(await db('fictify-novel-meta')).pendingDraft);
-  assert.ok((await db('fictify-novel-meta')).memoryRecords?.opening);
-  console.log('PASS: memory replay after edit and safe cancellation');
-  const beforeExtend=(await db('fictify-nodes'))[0].content;
+  console.log('PASS: next chapter from older chapter, invalid memory falls back, cancellation safe');
+  await page.getByTestId('studio-sidebar').getByRole('button',{name:plot[1].title,exact:true}).click();
+  await waitUntil(async()=>(await editor.innerText()).includes('Raka mendengar langkah'),'second chapter navigation failed');
+  const beforeExtend=(await db('fictify-nodes'))[1].content;
   continueTruncate=true;
-  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
+  await dock.getByRole('button',{name:'Perpanjang Bab Ini',exact:true}).click();
   await dock.getByText(/Jawaban AI terpotong oleh batas token/).waitFor();
-  assert.equal((await db('fictify-nodes'))[0].content,beforeExtend);
+  assert.equal((await db('fictify-nodes'))[1].content,beforeExtend);
   const extra='Penjaga mengangkat lentera lebih tinggi. Raka berhenti di dekat tangga batu ketika mendengar derit pintu dari sisi lain stasiun.';
   continueOverride=extra;
-  await dock.getByRole('button',{name:'Lanjutkan Cerita',exact:true}).click();
-  await waitUntil(async()=>(await db('fictify-nodes'))[0].content.includes(extra),'outlined chapter extension not saved');
-  assert.equal((await db('fictify-nodes')).length,1);
-  await waitUntil(async()=>!(await db('fictify-novel-meta')).memoryRecords?.opening,'memory not invalidated');
-  assert.ok((await editor.innerText()).includes('Naskah diubah setelah draf dibuat.'));
+  await dock.getByRole('button',{name:'Perpanjang Bab Ini',exact:true}).click();
+  await waitUntil(async()=>(await db('fictify-nodes'))[1].content.includes(extra),'outlined chapter extension not saved');
+  assert.equal((await db('fictify-nodes')).length,2);
+  assert.ok((await db('fictify-nodes'))[0].content.includes(edited));
+  console.log('PASS: extend second chapter without changing chapter one');
   assert.deepEqual(errors,[]);
-  console.log('PASS: extend an outlined chapter, reject truncation, invalidate only its memory');
+
 }finally{await browser?.close();server.kill();}

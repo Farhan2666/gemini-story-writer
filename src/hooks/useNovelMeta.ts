@@ -1,6 +1,8 @@
 import { plainText, escapeHTML,activeWorkspaceId } from '../utils/project';
-import { digest,chapterProse,outlineIndex,outlineChapters,extractMemory,validRecord,reconstructLore,canonContext } from '../utils/canonicalMemory';
-import { runNarrative,countWords } from '../utils/narrativeEngine';
+import { digest,chapterProse,extractMemory,validRecord,reconstructLore,canonContext } from '../utils/canonicalMemory';
+import { runNarrative } from '../utils/narrativeEngine';
+import { nextChapterTarget,applyApprovedDraft } from '../utils/chapterFlow';
+import { orderedChapters } from '../utils/publication';
 import { getAISettings } from '../utils/ai';
 import { getStoryBible,writingBrief } from '../utils/storyBible';
 import { buildStoryMemory } from '../utils/storyMemory';
@@ -10,7 +12,7 @@ import {
   buildCharacterContext,buildWorldContext,WRITING_STYLE_PROMPTS,emptyLoreState,
 } from '../utils/novelGenerator';
 import type { WritingStyle } from '../utils/novelGenerator';
-import { getNovelMeta as getMetaFromDB, setNovelMeta as persistMeta, persistManuscript,getNodes } from '../utils/storage';
+import { getNovelMeta as getMetaFromDB, setNovelMeta as persistMeta, persistManuscript,setNodes as persistNodes } from '../utils/storage';
 import type { Editor } from '@tiptap/react';
 
 type SetNodes=React.Dispatch<React.SetStateAction<StoryNode[]>>;
@@ -153,68 +155,62 @@ export function useNovelMeta(): UseNovelMetaReturn {
 
   const generateNextChapter = useCallback(async (
     editor: Editor|null,nodes:StoryNode[],activeChapterId:string,
-    setNodes:SetNodes,_setActiveChapterId:(id:string)=>void,showToast:(msg:string)=>void,
+    _setNodes:SetNodes,_setActiveChapterId:(id:string)=>void,showToast:(msg:string)=>void,
     writingStyle:WritingStyle='puitis',mode:NarrativeMode='balanced',
   )=>{
     if(!editor||generationLock.current)return;
-    const initial=metaRef.current;
-    if(!initial||initial.isComplete||initial.pendingDraft)return;
+    if(metaRef.current?.pendingDraft){showToast('Draf sudah tersedia. Tekan Setujui Bab untuk menyimpannya.');return;}
+    const workspace=activeWorkspaceId();
+    const initial:NovelMeta=metaRef.current||{premise:'',plotInduk:[],targetBabCount:0,generatedBabCount:0,chapterSummaries:{},isComplete:false,loreState:emptyLoreState(),memoryRecords:{}};
     const baseNodes=nodes.map(n=>n.id===activeChapterId?{...n,content:editor.getHTML()}:n);
-    generationLock.current=true;setIsGenerating(true);setError('');setStage('Menyiapkan konteks dan memori');
+    generationLock.current=true;setIsGenerating(true);setError('');setStage('Menyiapkan bab berikutnya');
     const controller=new AbortController();abortRef.current=controller;
     const options={signal:controller.signal,settings:getAISettings()};
     try{
-      const planned=outlineChapters(baseNodes,initial);
-      const last=planned.at(-1);
-      const active=baseNodes.find(n=>n.id===activeChapterId);
-      if(!active||active.type!=='chapter')throw new Error('Buka bab aktif terlebih dahulu.');
-      if(last&&last.id!==activeChapterId)throw new Error('Buka bab terakhir pada kerangka aktif.');
-      // Empty outline placeholders are filled, never counted as written or skipped.
-      const replace=last&&!chapterProse(last).trim()?last:undefined;
-      const index=replace?outlineIndex(replace):last?outlineIndex(last)+1:0;
-      if(index<0||index>=initial.plotInduk.length)throw new Error('Kerangka selesai atau nomor bab tidak valid.');
-      const target=initial.plotInduk[index];
-      const earlier=planned.filter(n=>outlineIndex(n)<index);
-      if(earlier.some(n=>!chapterProse(n).trim()))throw new Error('Ada bab kosong sebelum bab tujuan. Lengkapi terlebih dahulu.');
-      if(earlier.length!==index||earlier.some((n,i)=>outlineIndex(n)!==i))throw new Error('Urutan kerangka memiliki bab hilang atau duplikat. Pulihkan atau perbaiki kerangka sebelum melanjutkan.');
-      if(last&&!replace&&countWords(chapterProse(last))<20)throw new Error('Lengkapi isi bab terakhir terlebih dahulu.');
-      // Flush the active editor snapshot before evaluating it against IndexedDB later.
-      const persisted=await getNodes();
-      if(JSON.stringify(sourceNodes(persisted))!==JSON.stringify(sourceNodes(baseNodes))) {
-        throw new Error('Perubahan naskah belum selesai disimpan. Coba lagi setelah autosave.');
-      }
+      const target=nextChapterTarget(baseNodes,initial);
+      const earlier=target.prior;
+      // Save the editor's current text; do not reject due to autosave timing, short chapters or gaps.
+      await persistNodes(baseNodes);
       const hash=await sourceFingerprint(baseNodes,initial);
       const records:Record<string,ChapterMemoryRecord>={};
       const missing:StoryNode[]=[];
-      for(const n of earlier){const rec=initial.memoryRecords?.[n.id];if(rec&&await validRecord(n,rec))records[n.id]=rec;else missing.push(n);}
-      // Bound historical replay per operation. Checkpoint verified existing-chapter evidence, then let the user continue.
-      for(let i=0;i<Math.min(missing.length,8);i++){
-        controller.signal.throwIfAborted();
-        const n=missing[i];setStage('Membangun memori '+(i+1)+'/'+missing.length+': '+n.title);
-        records[n.id]=await extractMemory(n,options);
-        const current=metaRef.current;
-        if(!current||current.outlineId!==initial.outlineId||await sourceFingerprint(await getNodes(),current)!==hash)throw new Error('Naskah atau kanon berubah.');
-        const cache={...current,memoryRecords:{...current.memoryRecords,...records}};
-        await persistMeta(cache);updateMemoryState(cache);
+      for(const n of earlier){
+        const rec=initial.memoryRecords?.[n.id];
+        try{if(rec&&await validRecord(n,rec)){records[n.id]=rec;continue;}}catch{/* raw chapter remains the source */}
+        missing.push(n);
       }
-      if(missing.length>8){showToast('Memori 8 bab telah diproses. Klik lagi untuk melanjutkan memori yang belum selesai.');return;}
+      // Memory is an enhancement, not a gate. Index at most the most recent missing chapter.
+      // A timed-out/malformed extraction falls back to the actual manuscript.
+      if(mode!=='fast'&&missing.length){
+        const n=missing.at(-1)!;
+        setStage('Memperbarui memori (opsional)');
+        const memoryAbort=new AbortController();
+        const abort=()=>memoryAbort.abort();
+        controller.signal.addEventListener('abort',abort,{once:true});
+        const timer=setTimeout(abort,15000);
+        try{controller.signal.throwIfAborted();records[n.id]=await extractMemory(n,{...options,signal:memoryAbort.signal});}
+        catch{controller.signal.throwIfAborted();}
+        finally{clearTimeout(timer);controller.signal.removeEventListener('abort',abort);}
+      }
       controller.signal.throwIfAborted();
       const summaries=Object.fromEntries(Object.entries(records).map(([id,r])=>[id,r.summary]));
       const lore=reconstructLore(earlier,records);
       const [brief,characters,world,bible]=await Promise.all([writingBrief(),buildCharacterContext(),buildWorldContext(),getStoryBible()]);
-      const query=JSON.stringify(target)+' '+(earlier.at(-1)?chapterProse(earlier.at(-1)!).slice(-2500):'');
+      const previous=earlier.at(-1);
+      const query=JSON.stringify(target.chapter)+' '+(previous?chapterProse(previous).slice(-2500):'');
       const memory=buildStoryMemory(earlier,{...initial,chapterSummaries:summaries},query,undefined,16000);
-      const context=['AUTHOR BRIEF '+brief,'PREMISE '+initial.premise.slice(0,4000),'CHARACTERS '+characters.slice(0,14000),'WORLD '+world.slice(0,10000),'CURRENT STATE '+JSON.stringify(lore).slice(0,10000),'EVIDENCE '+canonContext(earlier,records,query),'STORY MEMORY '+memory,'PREVIOUS END '+(earlier.at(-1)?chapterProse(earlier.at(-1)!).slice(-10000):'Opening chapter: establish hook, POV, atmosphere and a compelling story question. Avoid exposition dumps.')].join('\n\n');
-      const result=await runNarrative({mode,chapter:target,context,target:bible.rules.wordsPerChapter,style:WRITING_STYLE_PROMPTS[writingStyle],options,onStage:setStage});
+      const context=['AUTHOR BRIEF '+brief,'PREMISE '+initial.premise.slice(0,4000),'CHARACTERS '+characters.slice(0,14000),'WORLD '+world.slice(0,10000),'CURRENT STATE '+JSON.stringify(lore).slice(0,10000),'EVIDENCE '+canonContext(earlier,records,query),'STORY MEMORY '+memory,'PREVIOUS END '+(previous?chapterProse(previous).slice(-10000):'Opening chapter: establish hook, POV, atmosphere and a compelling story question.')].join('\n\n');
+      const result=await runNarrative({mode,chapter:target.chapter,context,target:bible.rules.wordsPerChapter,style:WRITING_STYLE_PROMPTS[writingStyle],options,onStage:setStage});
       controller.signal.throwIfAborted();
-      const fresh=metaRef.current;
-      const latestNodes=await getNodes();
-      if(!fresh||await sourceFingerprint(latestNodes,fresh)!==hash||editor.getHTML()!==active.content)throw new Error('Naskah atau kanon berubah; draf tidak diterapkan.');
-      const draft:NarrativeDraft={id:crypto.randomUUID(),workspaceId:activeWorkspaceId(),sourceHash:hash,anchorId:activeChapterId,replaceId:replace?.id,outlineIndex:index,title:target.title,...result};
-      const next={...fresh,pendingDraft:draft,memoryRecords:records,chapterSummaries:{...fresh.chapterSummaries,...summaries},loreState:lore,memoryStale:false};
-      await persistMeta(next);updateMemoryState(next);setNodes(latestNodes);
-      showToast('Draf tersedia untuk ditinjau; naskah belum diubah.');
-    }catch(e){const message=e instanceof Error?e.message:'Pembuatan draf gagal.';setError(controller.signal.aborted?'Proses dibatalkan. Naskah tetap aman.':message);showToast(controller.signal.aborted?'Proses dibatalkan.':'Gagal membuat draf. Lihat detail di editor.');}
+      if(activeWorkspaceId()!==workspace)throw new Error('Proyek aktif berubah. Draf tidak disimpan ke proyek lain.');
+      const fresh=metaRef.current||initial;
+      const cache={...fresh.memoryRecords},cachedSummaries={...fresh.chapterSummaries};
+      for(const n of earlier){delete cache[n.id];delete cachedSummaries[n.id];if(records[n.id]){cache[n.id]=records[n.id];cachedSummaries[n.id]=records[n.id].summary;}}
+      const draft:NarrativeDraft={id:crypto.randomUUID(),workspaceId:workspace,sourceHash:hash,anchorId:activeChapterId,replaceId:target.replace?.id,outlineId:target.outlineId,freeform:target.freeform,outlineIndex:target.index,title:target.chapter.title,...result};
+      const next={...fresh,pendingDraft:draft,memoryRecords:cache,chapterSummaries:cachedSummaries,loreState:lore,memoryStale:earlier.some(n=>!records[n.id])};
+      await persistMeta(next);updateMemoryState(next);
+      showToast('Draf '+draft.title+' tersedia. Tekan Setujui Bab untuk menyimpan.');
+    }catch(e){const message=e instanceof Error?e.message:'Pembuatan draf gagal.';setError(controller.signal.aborted?'Proses dibatalkan. Naskah tetap aman.':message);}
     finally{abortRef.current=null;generationLock.current=false;setStage('');setIsGenerating(false);}
   },[updateMemoryState]);
 
@@ -225,38 +221,31 @@ export function useNovelMeta(): UseNovelMetaReturn {
   },[updateMemoryState]);
 
   const acceptDraft:ChapterAction=useCallback(async(editor,nodes,activeId,setNodes,setActiveId,showToast)=>{
-    if(!editor||generationLock.current)return;
+    if(generationLock.current)return;
     const m=metaRef.current,draft=m?.pendingDraft;
     if(!m||!draft)return;
-    const base=nodes.map(n=>n.id===activeId?{...n,content:editor.getHTML()}:n);
-    generationLock.current=true;setIsGenerating(true);setError('');setStage('Memeriksa sumber draf');
-    const controller=new AbortController();abortRef.current=controller;
+    const workspace=activeWorkspaceId();
+    generationLock.current=true;setIsGenerating(true);setError('');setStage('Menyimpan bab');
     try{
-      if(activeId!==draft.anchorId||activeWorkspaceId()!==draft.workspaceId||await sourceFingerprint(base,m)!==draft.sourceHash)throw new Error('Draf berasal dari versi naskah atau bab berbeda. Buang draf dan buat ulang; tidak ada tulisan yang ditimpa.');
-      const old=draft.replaceId?base.find(n=>n.id===draft.replaceId):undefined;
-      if(draft.replaceId&&(!old||chapterProse(old).trim()))throw new Error('Bab pembuka sudah berisi naskah. Draf tidak akan menimpanya.');
-      if(!m.plotInduk[draft.outlineIndex]||m.isComplete)throw new Error('Kerangka telah berubah.');
-      const id=old?.id||'ch-gen-'+Date.now()+'-'+draft.outlineIndex;
+      if(workspace!==draft.workspaceId)throw new Error('Draf berasal dari proyek berbeda. Buka proyek asalnya.');
+      const base=nodes.map(n=>n.id===activeId&&editor?{...n,content:editor.getHTML()}:n);
+      const {chapter,usePlaceholder,attach,alternate}=applyApprovedDraft(base,m,draft);
       const html=canonicalHTML(draft.text.split(/\n+/).filter(p=>p.trim()).map(p=>'<p>'+escapeHTML(p)+'</p>').join(''));
-      const chapter:StoryNode={...old,id,title:draft.title,type:'chapter',parentId:old?.parentId??null,content:html,outlineId:m.outlineId,outlineIndex:draft.outlineIndex,quality:draft.quality};
-      setStage('Mengindeks fakta bab yang disetujui');
-      const record=await extractMemory(chapter,{signal:controller.signal,settings:getAISettings()});
-      controller.signal.throwIfAborted();
-      const current=metaRef.current,latest=await getNodes();
-      if(!current||current.pendingDraft?.id!==draft.id||await sourceFingerprint(latest,current)!==draft.sourceHash||editor.getHTML()!==base.find(n=>n.id===activeId)?.content)throw new Error('Sumber draf berubah. Tidak ada bab yang disimpan.');
-      const final=old?latest.map(n=>n.id===old.id?chapter:n):[...latest,chapter];
-      const records={...m.memoryRecords,[id]:record};
-      const planned=outlineChapters(final,m);
-      const count=Math.max(m.generatedBabCount,draft.outlineIndex+1);
-      const next:NovelMeta={...m,pendingDraft:undefined,memoryRecords:records,loreState:reconstructLore(planned,records),chapterSummaries:{...m.chapterSummaries,[id]:record.summary},memoryStale:false,generatedBabCount:count,isComplete:count>=m.targetBabCount};
+      chapter.content=html;
+      const final=usePlaceholder?base.map(n=>n.id===chapter.id?chapter:n):[...base,chapter];
+      const records={...m.memoryRecords};delete records[chapter.id];
+      const summaries={...m.chapterSummaries};delete summaries[chapter.id];
+      const count=attach?Math.max(m.generatedBabCount,draft.outlineIndex+1):m.generatedBabCount;
+      const next:NovelMeta={...m,pendingDraft:undefined,memoryRecords:records,chapterSummaries:summaries,memoryStale:true,generatedBabCount:count,isComplete:m.isComplete||(attach&&count>=m.targetBabCount),loreState:reconstructLore(orderedChapters(final),records)};
+      // No provider requests, score thresholds, or source-fingerprint gates on approval.
+      // Existing non-empty chapters are never overwritten; a conflicting draft becomes an additional chapter.
       await persistManuscript(final,next);
-      try{localStorage.removeItem('fictify-editor-recovery')}catch{/* data committed */}
-      // First chapter may replace the currently loaded placeholder: update editor explicitly without marking the fresh record stale.
-      if(old?.id===activeId)editor.commands.setContent(html,{emitUpdate:false});
-      updateMemoryState(next);setNodes(final);setActiveId(id);
-      showToast('Bab '+(draft.outlineIndex+1)+' disetujui dan tersimpan.');
-    }catch(e){setError(controller.signal.aborted?'Proses dibatalkan. Draf masih tersimpan.':e instanceof Error?e.message:'Penyimpanan gagal.');}
-    finally{abortRef.current=null;generationLock.current=false;setStage('');setIsGenerating(false);}
+      try{localStorage.removeItem('fictify-editor-recovery')}catch{/* already committed */}
+      if(usePlaceholder&&chapter.id===activeId&&editor)editor.commands.setContent(html,{emitUpdate:false});
+      updateMemoryState(next);setNodes(final);setActiveId(chapter.id);
+      showToast(alternate?'Draf disetujui sebagai bab tambahan; naskah lama tetap utuh.':chapter.title+' disetujui dan tersimpan.');
+    }catch(e){setError(e instanceof Error?e.message:'Penyimpanan gagal. Draf tetap tersimpan.');}
+    finally{generationLock.current=false;setStage('');setIsGenerating(false);}
   },[updateMemoryState]);
 
   const handleTamatkanCerita = useCallback(() => {

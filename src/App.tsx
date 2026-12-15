@@ -15,6 +15,7 @@ import AIPanel from './components/AIPanel';
 import EditorToolbar from './components/EditorToolbar';
 import NarrativePanel from './components/NarrativePanel';
 import ContinuationPanel from './components/ContinuationPanel';
+import {nextChapterTarget} from './utils/chapterFlow';
 import { chapterProse } from './utils/canonicalMemory';
 import type {NarrativeMode} from './types';
 import ManuscriptSearch,{replaceTextInHTML} from './components/ManuscriptSearch';
@@ -116,6 +117,11 @@ export default function App() {
 
   useEffect(()=>{if(editor)editor.setEditable(!novelMetaHook.isGenerating,false);},[editor,novelMetaHook.isGenerating]);
   const currentNodes = () => nodesHook.nodes.map(n => n.id === loadedChapter.current && editor ? {...n,content:editor.getHTML()} : n);
+  const nextTarget=nextChapterTarget(nodesHook.nodes,novelMetaHook.novelMeta);
+  const generateChapter=()=>{if(nodesHook.isLoaded&&editor&&!novelMetaHook.isGenerating){void novelMetaHook.generateNextChapter(editor,nodesHook.nodes,nodesHook.activeChapterId,nodesHook.setNodes,nodesHook.setActiveChapterId,ui.showToast,ui.writingStyle,narrativeMode);}}
+  const approveChapter=()=>{if(nodesHook.isLoaded&&!novelMetaHook.isGenerating){void novelMetaHook.acceptDraft(editor,nodesHook.nodes,nodesHook.activeChapterId,nodesHook.setNodes,nodesHook.setActiveChapterId,ui.showToast);}}
+  const pendingId=novelMetaHook.novelMeta?.pendingDraft?.id;
+  useEffect(()=>{if(pendingId&&ui.activeTab==='chapter')document.getElementById('narrative-studio')?.scrollIntoView({block:'start'});},[pendingId,ui.activeTab]);
   const saveStory = async () => {
     if (editor) {
       const newContent = editor.getHTML();
@@ -281,7 +287,7 @@ export default function App() {
         <div className={`max-w-3xl mx-auto rounded-xl shadow-xl overflow-hidden relative transition-all duration-500 ${ui.isZenMode ? 'bg-black border-transparent' : 'bg-gray-800/30 border border-gray-700/50'}`}>
            
             <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-b border-gray-700/30 text-xs text-gray-400"><span>{chapterCount} bab · {totalWords.toLocaleString('id-ID')} kata dalam novel{!online?' · Offline':''}</span><span role="status" className={saveError?'text-red-400':'text-emerald-400'}>{saveError?'Penyimpanan gagal — unduh backup':'Autosave aktif'}</span></div>
-            {m && (
+            {m && m.plotInduk.length>0 && (
              <div className="px-4 py-3 flex flex-wrap gap-3 items-center justify-between border-b border-gray-700/30">
                <div className="flex items-center gap-2">
                  <div className="flex gap-1">
@@ -313,7 +319,7 @@ export default function App() {
              </div>
            )}
 
-           {m&&<NarrativePanel mode={narrativeMode} setMode={setNarrativeMode} draft={m.pendingDraft} quality={nodesHook.nodes.find(n=>n.id===nodesHook.activeChapterId)?.quality} busy={novelMetaHook.isGenerating} stage={novelMetaHook.stage} error={novelMetaHook.error} canGenerate={!m.isComplete&&online} onGenerate={()=>{void novelMetaHook.generateNextChapter(editor,nodesHook.nodes,nodesHook.activeChapterId,nodesHook.setNodes,nodesHook.setActiveChapterId,ui.showToast,ui.writingStyle,narrativeMode)}} onAccept={()=>{void novelMetaHook.acceptDraft(editor,nodesHook.nodes,nodesHook.activeChapterId,nodesHook.setNodes,nodesHook.setActiveChapterId,ui.showToast)}} onDiscard={()=>{void novelMetaHook.discardDraft()}} onCancel={novelMetaHook.cancelGeneration}/>}
+           <NarrativePanel mode={narrativeMode} setMode={setNarrativeMode} draft={m?.pendingDraft} quality={nodesHook.nodes.find(n=>n.id===nodesHook.activeChapterId)?.quality} busy={novelMetaHook.isGenerating} stage={novelMetaHook.stage} error={novelMetaHook.error} canGenerate={online&&nodesHook.isLoaded} nextTitle={nextTarget.chapter.title} onGenerate={generateChapter} onAccept={approveChapter} onDiscard={()=>{void novelMetaHook.discardDraft()}} onCancel={novelMetaHook.cancelGeneration}/>
            <EditorToolbar editor={editor} disabled={novelMetaHook.isGenerating}/>
             <ManuscriptSearch nodes={nodesHook.nodes} disabled={novelMetaHook.isGenerating} onOpen={id=>{if(!novelMetaHook.isGenerating)nodesHook.setActiveChapterId(id)}} onReplace={replaceAll}/>
            <EditorContent editor={editor} className="fictify-manuscript min-h-[60vh]" />
@@ -744,7 +750,8 @@ export default function App() {
         {ui.activeTab==='chapter'&&<ContinuationPanel key={nodesHook.activeChapterId}
           editor={editor} chapterId={nodesHook.activeChapterId} ready={nodesHook.isLoaded&&!!nodesHook.activeChapterId}
           busy={novelMetaHook.isGenerating} online={online} style={ui.writingStyle}
-          pendingDraft={!!novelMetaHook.novelMeta?.pendingDraft} hasOutline={!!novelMetaHook.novelMeta}
+          pendingDraft={!!novelMetaHook.novelMeta?.pendingDraft} hasOutline={!!novelMetaHook.novelMeta?.plotInduk.length}
+          nextTitle={nextTarget.chapter.title} onNext={generateChapter} onApprove={approveChapter}
           setBusy={value=>{setContinuationBusy(value);novelMetaHook.setIsGenerating(value);}}
           isCurrent={()=>activeView.current.tab==='chapter'&&activeView.current.chapterId===nodesHook.activeChapterId&&loadedChapter.current===nodesHook.activeChapterId}
           beforeApply={async()=>{await saveLocalRevision(await snapshot(),'Sebelum melanjutkan cerita');}}

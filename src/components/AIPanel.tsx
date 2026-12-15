@@ -253,7 +253,7 @@ LANGUAGE RULE: Provide your ideas in the EXACT SAME LANGUAGE as the provided sto
       </div>
 
       <div className="mt-8 p-4 bg-gray-900 rounded-lg border border-gray-800 text-sm text-gray-400 leading-relaxed">
-        <p>💡 <b>Kecerdasan Konteks:</b> Gunakan tombol Lanjutkan Cerita di bagian bawah editor untuk menyambung langsung. Di sini kamu dapat melihat pratinjau sebelum menerapkan perubahan.</p>
+        <p>💡 <b>Kecerdasan Konteks:</b> Gunakan Perpanjang Bab Ini di bagian bawah editor untuk menyambung langsung, atau Buat Bab Berikutnya untuk bab baru. Di sini kamu dapat melihat pratinjau sebelum menerapkan perubahan.</p>
       </div>
       <button disabled={isGenerating} onMouseDown={e=>e.preventDefault()} onClick={()=>void generateAI('selection')} className="mt-3 w-full rounded-lg bg-gray-800 border border-gray-700 px-3 py-3 text-sm hover:bg-gray-700 disabled:opacity-40">Revisi teks terpilih</button>
       {notice && <p role="alert" className="mt-3 text-xs text-amber-300">{notice}</p>}

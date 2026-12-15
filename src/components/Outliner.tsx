@@ -135,7 +135,7 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
             <div className="mt-4 sm:mt-6 p-3 sm:p-4 bg-gray-900/50 rounded-xl border border-gray-800">
               <p className="text-xs text-gray-400 leading-relaxed">
                 <strong className="text-purple-400">Cara kerja:</strong> AI akan membuat kerangka (plot induk) untuk {babCount} bab terlebih dahulu. 
-                Gunakan kerangka ini, lalu pilih Buat draf bab dan Setujui &amp; simpan bab. Ulangi untuk bab berikutnya. Jika ingin memperpanjang bab yang sama, tekan Lanjutkan Cerita di bawah editor.
+                Gunakan kerangka ini, lalu tekan Buat Bab Berikutnya, lalu Setujui Bab untuk menyimpan dan membuka bab itu. Jika ingin menambah isi bab yang sama, pilih Perpanjang Bab Ini.
               </p>
             </div>
           </div>

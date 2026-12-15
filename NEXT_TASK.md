@@ -1,4 +1,4 @@
 # Next tasks
-1. Verify the direct continuation follow-up (build, browser and mock narrative smoke) and preview deployment. Fast-forward main only if all pass; verify Vercel production READY. Rollback base: 30d6d95dee40c1b84f91749a00980d071642f38d.
-2. Restore a genuinely simple opt-in Auto Novel multi-chapter queue (one chapter at a time, stop/resume, bounded API budget, quality pause); keep existing outline/editor workflows. The current Auto Novel shortcut is only the existing outline flow.
-3. Run live provider literary benchmark and human blind review across four genres; check long novels and provider-specific parameters; verify reader compatibility. No secrets in GitHub. All data local.
+1. Verify simplified next chapter/approval candidate: build, browser regressions, mock narrative smoke, Vercel preview. Fast-forward main only after green CI; verify production deployment READY. Rollback base: 4815696c5d367f39bee2b304fc4a395d6e6c87b6.
+2. Auto Novel opt-in multi-chapter queue with stop/resume and bounded API budget remains separate future work.
+3. Real-provider literary benchmarks and human review across genres; improve long-novel context and export compatibility. No server secrets.

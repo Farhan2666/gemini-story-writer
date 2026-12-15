@@ -1,4 +1,6 @@
 # Changelog
+## Simplified chapter flow — candidate
+Primary next-chapter action, separate extend current chapter, freeform chapter generation, one-click offline approval and open saved chapter, optional advisory quality and memory, preserve existing text on conflicts.
 ## Direct continuation — candidate
 Visible editor action, direct append to active chapter, configurable additional length, optional direction/preview, cancel, duplicate detection, recovery snapshot, Auto Novel shortcut, mobile and persistence regressions. Retain all Narrative Engine V2 features.
 ## Batch 4 — release fix candidate

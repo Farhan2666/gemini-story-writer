@@ -98,7 +98,7 @@ export function normalizeProject(input: unknown): ProjectSnapshot {
   if (nodes.some(n => !canMove(nodes,n.id,n.parentId))) throw new Error('Struktur folder tidak valid atau melingkar.');
   const meta = raw.novelMeta as NovelMeta | null | undefined;
   if (meta && (!Array.isArray(meta.plotInduk) || typeof meta.premise !== 'string' || !Number.isInteger(meta.generatedBabCount) ||
-      !Number.isInteger(meta.targetBabCount) || meta.generatedBabCount < 0 || meta.targetBabCount < 1 ||
+      !Number.isInteger(meta.targetBabCount) || meta.generatedBabCount < 0 || meta.targetBabCount < 0 ||
       !meta.loreState || !Array.isArray(meta.loreState.character_status) || !Array.isArray(meta.loreState.unresolved_mysteries))) {
     throw new Error('Metadata novel tidak valid.');
   }
@@ -131,6 +131,8 @@ export async function captureProject(nodes?:StoryNode[], meta?:NovelMeta|null):P
 }
 export async function restoreProject(input:unknown, before?:ProjectSnapshot, targetId=activeWorkspaceId(), library?:Workspace[]) {
   const p=normalizeProject(input);
+  // Imported or copied drafts belong to the workspace where the snapshot is restored.
+  if(p.novelMeta?.pendingDraft)p.novelMeta={...p.novelMeta,pendingDraft:{...p.novelMeta.pendingDraft,workspaceId:targetId}};
   const previous=before ?? await captureProject();
   const previousId=activeWorkspaceId();
   // Single IndexedDB transaction: active project, archive, recovery and all manuscript data.

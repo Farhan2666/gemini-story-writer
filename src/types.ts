@@ -49,7 +49,7 @@ export interface CanonFact {kind:CanonKind;entity:string;detail:string;quote:str
 export interface ChapterMemoryRecord {hash:string;summary:string;facts:CanonFact[];chapterId:string}
 export interface QualityFinding {aspect:string;severity:'high'|'medium'|'low';quote:string;finding:string;suggestion:string}
 export interface ChapterQuality {mode:NarrativeMode;words:number;target:number;flags:string[];scores:Record<string,number>|null;score:number|null;findings:QualityFinding[];reviewed:boolean;revisionApplied:boolean;requests:number;reviewedAt:string}
-export interface NarrativeDraft {id:string;workspaceId:string;sourceHash:string;anchorId:string;replaceId?:string;outlineIndex:number;title:string;text:string;plan:string;quality:ChapterQuality}
+export interface NarrativeDraft {id:string;workspaceId:string;sourceHash:string;anchorId:string;replaceId?:string;outlineId?:string;freeform?:boolean;outlineIndex:number;title:string;text:string;plan:string;quality:ChapterQuality}
 export interface NovelMeta {
   premise: string;
   targetBabCount: number;

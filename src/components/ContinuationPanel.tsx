@@ -8,9 +8,9 @@ import {countWords} from '../utils/narrativeEngine';
 interface Props{
  editor:Editor|null;chapterId:string;ready:boolean;online:boolean;busy:boolean;style:WritingStyle;
  setBusy:(value:boolean)=>void;isCurrent:()=>boolean;beforeApply:()=>Promise<void>;openOutliner:()=>void;
- pendingDraft:boolean;hasOutline:boolean;onNotify:(message:string)=>void;
+ pendingDraft:boolean;hasOutline:boolean;nextTitle:string;onNext:()=>void;onApprove:()=>void;onNotify:(message:string)=>void;
 }
-export default function ContinuationPanel({editor,chapterId,ready,online,busy,style,setBusy,isCurrent,beforeApply,openOutliner,pendingDraft,hasOutline,onNotify}:Props){
+export default function ContinuationPanel({editor,chapterId,ready,online,busy,style,setBusy,isCurrent,beforeApply,openOutliner,pendingDraft,hasOutline,nextTitle,onNext,onApprove,onNotify}:Props){
   const [words,setWords]=useState(300),[direction,setDirection]=useState(''),[options,setOptions]=useState(false);
   const [preview,setPreview]=useState(false),[running,setRunning]=useState(false);
   const [notice,setNotice]=useState(''),[proposal,setProposal]=useState<{original:string;text:string}|null>(null);
@@ -29,13 +29,13 @@ export default function ContinuationPanel({editor,chapterId,ready,online,busy,st
     // Insert only new paragraph nodes at the document end; do not replace existing rich text.
     if(!editor.commands.insertContentAt(editor.state.doc.content.size,blocks))throw new Error('Gagal menambahkan kelanjutan.');
     setNotice(countWords(text)+' kata ditambahkan ke bab yang sama.');
-    onNotify('Kelanjutan ditambahkan. Kamu dapat menulis sendiri atau melanjutkan lagi.');
+    onNotify('Tulisan ditambahkan ke bab aktif. Buat Bab Berikutnya untuk bab baru.');
     setProposal(null);
   };
   const start=async(applying=false)=>{
     if(!editor||!ready||busy||locked.current||(!online&&!applying))return;
     if(applying&&!proposal)return;
-    if(pendingDraft&&!confirm('Ada draf bab yang menunggu persetujuan. Jika bab aktif diubah, draf tersebut mungkin perlu dibuat ulang. Lanjutkan?'))return;
+
     locked.current=true;setRunning(true);setBusy(true);setNotice('');
     const c=new AbortController();controller.current=c;
     const original=applying?proposal!.original:editor.getHTML();
@@ -63,7 +63,8 @@ export default function ContinuationPanel({editor,chapterId,ready,online,busy,st
       <div className="flex gap-2"><button disabled={busy} onClick={()=>void start(true)} className="rounded-lg bg-purple-600 px-3 py-2 text-sm text-white disabled:opacity-40">Tambahkan ke bab</button><button disabled={busy} onClick={()=>{setProposal(null);setNotice('Pratinjau dibuang.')}} className="rounded-lg border border-gray-700 px-3 py-2 text-sm">Buang pratinjau</button></div>
     </div>}
     <div className="max-w-3xl mx-auto flex flex-wrap items-center gap-2">
-      <button disabled={!ready||!online||busy||!!proposal} onClick={()=>void start()} className="min-h-10 flex-1 min-w-[140px] flex items-center justify-center gap-2 rounded-lg bg-purple-600 px-3 py-2 text-sm font-semibold text-white hover:bg-purple-500 disabled:opacity-40"><Wand2 className="w-4 h-4 shrink-0"/>{running?'Sedang menulis…':'Lanjutkan Cerita'}</button>
+      <button disabled={!ready||busy||(!online&&!pendingDraft)||!!proposal} onClick={pendingDraft?onApprove:onNext} aria-label={pendingDraft?'Setujui Bab':'Buat Bab Berikutnya'} className="w-full min-h-11 rounded-lg bg-purple-600 px-3 py-2.5 text-sm text-white font-semibold hover:bg-purple-500 disabled:opacity-40">{pendingDraft?'Setujui Bab — simpan langsung':'Buat Bab Berikutnya · '+nextTitle}</button>
+      <button disabled={!ready||!online||busy||!!proposal} onClick={()=>void start()} className="min-h-10 flex-1 min-w-[140px] flex items-center justify-center gap-2 rounded-lg border border-purple-500/60 bg-purple-950/30 px-3 py-2 text-sm font-semibold text-purple-200 hover:bg-purple-900/50 disabled:opacity-40"><Wand2 className="w-4 h-4 shrink-0"/>{running?'Sedang menulis…':'Perpanjang Bab Ini'}</button>
       <select aria-label="Panjang kelanjutan" disabled={busy} value={words} onChange={e=>setWords(Number(e.target.value))} className="min-h-10 rounded-lg border border-gray-700 bg-gray-900 px-2 py-2 text-xs"><option value={150}>150 kata</option><option value={300}>300 kata</option><option value={600}>600 kata</option><option value={1000}>1.000 kata</option></select>
       <button aria-label="Opsi kelanjutan" aria-expanded={options} disabled={running} onClick={()=>setOptions(v=>!v)} className="min-h-10 rounded-lg border border-gray-700 px-2.5 text-xs flex items-center gap-1">Opsi {options?<ChevronDown className="w-3 h-3"/>:<ChevronUp className="w-3 h-3"/>}</button>
       {running?<button onClick={()=>controller.current?.abort()} className="min-h-10 rounded-lg border border-red-500/50 px-3 text-xs text-red-300">Hentikan kelanjutan</button>:<button disabled={busy} onClick={openOutliner} className="min-h-10 rounded-lg border border-gray-700 px-3 text-xs flex items-center gap-1 text-purple-300"><BookOpen className="w-3.5 h-3.5"/>Auto Novel</button>}
