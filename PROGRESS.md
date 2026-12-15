@@ -41,3 +41,7 @@ Classic-writing candidate 515da8c: Vercel preview READY; TypeScript/Vite build p
 
 ## Read-aloud restoration
 User requests the old voice reading feature to work again. Old and current App used one full-chapter SpeechSynthesisUtterance, hardcoded id-ID, no error handler, no navigation cleanup. Replace only that control with short sequential chunks, available voice selection (Indonesian preferred), speed, play/stop, error and silent-start handling, and cancellation on chapter/view change. Uses browser/device speech engine; no AI API credit. Added mock browser checks for all text, chunk limits, language preference, stop/error recovery, unchanged manuscript. Classic-writing branch remains pending CI; real device audio not verified. Streaming proposal not implemented in this batch.
+
+
+## CI syntax repair
+Read-aloud candidate 9dfa8d5: Vercel preview READY. GitHub Actions runs 49575597009 and 49578298803 failed before starting any job. Found malformed YAML in Chromium run command (quoted scalar followed by trailing arguments); changed to a block scalar. App code unchanged; verify full browser tests before release.

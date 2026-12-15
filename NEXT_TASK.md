@@ -1,4 +1,4 @@
 # Next tasks
-- Verify read-aloud and classic direct-writing browser regressions, then release to production if green.
-- Test actual Indonesian voice on Android/desktop. Device voice availability is external.
-- Implement real streaming as a separate targeted change once current release is stable.
+- Check new CI run after correcting malformed YAML, verify read-aloud and classic direct-writing browser regressions, then fast-forward main and confirm production READY.
+- Test actual Indonesian device voices; mock browser tests cannot establish audio quality.
+- Implement real streaming separately after this release is stable.

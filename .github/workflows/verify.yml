@@ -24,7 +24,8 @@ jobs:
           ln -s "$RUNNER_TEMP/fictify-browser-test/node_modules/playwright" node_modules/playwright
       - name: Install Chromium
         id: chromium
-        run: "$RUNNER_TEMP/fictify-browser-test/node_modules/.bin/playwright" install --with-deps chromium
+        run: |
+          "$RUNNER_TEMP/fictify-browser-test/node_modules/.bin/playwright" install --with-deps chromium
       - name: Browser regressions
         run: node tests/browser-smoke.mjs
       - name: Narrative engine regressions (mock provider, no secrets)
