@@ -82,7 +82,7 @@ export default function App() {
 
   }, []);
 
-  useEffect(() => { if (nodesHook.isLoaded) void novelMetaHook.loadNovelMeta(); }, [nodesHook.isLoaded,novelMetaHook.loadNovelMeta]);
+  useEffect(() => { if (nodesHook.isLoaded) void novelMetaHook.loadNovelMeta(nodesHook.nodes,nodesHook.setNodes); }, [nodesHook.isLoaded,novelMetaHook.loadNovelMeta]);
 
   // Update editor when active chapter changes
   useEffect(() => {
@@ -273,7 +273,7 @@ export default function App() {
     if (ui.activeTab === 'outliner') {
       return <Outliner
         existing={m}
-        onUpdate={(premise,plotInduk)=>{if(m&&!novelMetaHook.isGenerating&&!m.pendingDraft){novelMetaHook.saveNovelMeta({...m,premise,plotInduk});ui.showToast('Kerangka diperbarui tanpa mengubah naskah.');}else if(m?.pendingDraft)ui.showToast('Selesaikan atau buang draf sebelum mengubah kerangka.');}}
+        onUpdate={(premise,plotInduk)=>novelMetaHook.handlePlotGenerated(premise,plotInduk,nodesHook.nodes,editor,nodesHook.activeChapterId,nodesHook.setNodes,nodesHook.setActiveChapterId,ui.setActiveTab,ui.showToast)}
         writingStyle={ui.writingStyle}
         onWritingStyleChange={ui.setWritingStyle}
         onPlotGenerated={(premise, plotInduk) =>
@@ -400,7 +400,7 @@ export default function App() {
               ) : (
                 <FileText className="w-3.5 h-3.5 text-indigo-400 shrink-0" />
               )}
-              <span className="truncate">{node.title}</span>
+              <span className="truncate">{node.title}</span>{!isFolder&&node.outlineIndex!==undefined&&node.outlineIndex>=0&&!chapterProse(node).trim()&&<span title="Bab belum ditulis" className="ml-auto shrink-0 rounded px-1.5 py-0.5 text-[9px] text-gray-400 bg-gray-800/70">Kosong</span>}
             </button>
 
             <div className="flex items-center gap-0.5 opacity-100 lg:opacity-0 lg:group-hover:opacity-100 transition-opacity ml-1">

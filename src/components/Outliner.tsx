@@ -25,7 +25,8 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
   const [premise, setPremise] = useState(existing?.premise||'');
   const [preview,setPreview]=useState<PlotBab[]>(existing?.plotInduk.map(p=>({...p}))||[]);
   const [editingExisting,setEditingExisting]=useState(Boolean(existing));
-  const [babCount, setBabCount] = useState(10);
+  const [babCount, setBabCount] = useState(existing?.plotInduk.length||10);
+  const [reviewFirst,setReviewFirst]=useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errorMessage,setErrorMessage]=useState('');
   const mounted=useRef(true);
@@ -41,6 +42,7 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
       if(!mounted.current)return;
       setPreview(plotInduk);
       setEditingExisting(false);
+      if(!reviewFirst)onPlotGenerated(premise,plotInduk);
     } catch (error: any) {
       console.error(error);
       if(mounted.current)setErrorMessage(error.message||'Gagal membuat outline.');
@@ -113,6 +115,7 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
                 <p className="text-xs text-gray-500 mt-1.5 italic">{WRITING_STYLE_PROMPTS[writingStyle]}</p>
               </div>
 
+              <label className="flex items-center gap-2 text-xs text-gray-300"><input type="checkbox" checked={reviewFirst} disabled={isLoading} onChange={e=>setReviewFirst(e.target.checked)}/> Tinjau kerangka sebelum dimasukkan (opsional)</label>
               <button 
                 onClick={generatePlot}
                 disabled={isLoading || !premise.trim()}
@@ -126,7 +129,7 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
                 ) : (
                   <>
                     <Sparkles className="w-5 h-5" />
-                    <span>Buat pratinjau kerangka</span>
+                    <span>{reviewFirst?'Buat pratinjau kerangka':'Buat kerangka & bab'}</span>
                   </>
                 )}
               </button>
@@ -135,13 +138,13 @@ export default function Outliner({ onPlotGenerated, writingStyle, onWritingStyle
             <div className="mt-4 sm:mt-6 p-3 sm:p-4 bg-gray-900/50 rounded-xl border border-gray-800">
               <p className="text-xs text-gray-400 leading-relaxed">
                 <strong className="text-purple-400">Cara kerja:</strong> AI akan membuat kerangka (plot induk) untuk {babCount} bab terlebih dahulu. 
-                Gunakan kerangka ini, lalu pilih Buat draf bab dan Setujui &amp; simpan bab. Ulangi untuk bab berikutnya. Jika ingin memperpanjang bab yang sama, tekan Lanjutkan Cerita di bawah editor.
+                Semua judul langsung masuk ke struktur buku sebagai bab kosong, tanpa harus menyetujui satu per satu. Pilih bab untuk mulai menulis atau buat draf dengan AI. Jika ingin memperpanjang bab yang sama, tekan Lanjutkan Cerita di bawah editor.
               </p>
             </div>
           </div>
         </div>
       </div>
-    {!!preview.length&&<section className="w-full max-w-3xl mx-auto mt-5 space-y-3"><header className="flex flex-wrap gap-2 items-center justify-between"><div><h2 className="text-xl font-semibold">{editingExisting?'Kerangka aktif':'Pratinjau kerangka baru'}</h2><p className="text-xs text-gray-400">Periksa tujuan, konflik, ending dan arc sebelum menyimpan.</p></div><button disabled={isLoading||!premise.trim()||preview.some(p=>!p.title.trim()||!p.goal.trim()||!p.ending.trim())} onClick={()=>{if(editingExisting)onUpdate(premise,preview);else onPlotGenerated(premise,preview)}} className="rounded-lg bg-purple-600 px-4 py-2 text-white text-sm disabled:opacity-40">{editingExisting?'Simpan perubahan kerangka':'Gunakan kerangka ini'}</button></header>{preview.map((p,i)=><article key={i} className="rounded-xl border border-gray-800 bg-gray-900/60 p-4 space-y-2"><p className="text-xs text-purple-300">Bab {i+1}</p>{([['title','Judul'],['arc','Arc / volume'],['story_beat','Peristiwa utama'],['goal','Tujuan'],['ending','Ending']] as const).map(([k,label])=><label key={k} className="block text-xs text-gray-400">{label}<textarea value={p[k]||''} onChange={e=>setPreview(prev=>prev.map((x,j)=>j===i?{...x,[k]:e.target.value}:x))} rows={k==='title'||k==='arc'?1:2} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-950 p-2 text-sm text-gray-100"/></label>)}</article>)}</section>}
+    {!!preview.length&&<section className="w-full max-w-3xl mx-auto mt-5 space-y-3"><header className="flex flex-wrap gap-2 items-center justify-between"><div><h2 className="text-xl font-semibold">{editingExisting?'Kerangka aktif':'Pratinjau kerangka baru'}</h2><p className="text-xs text-gray-400">Periksa tujuan, konflik, ending dan arc sebelum menyimpan.</p></div><button disabled={isLoading||!premise.trim()||preview.some(p=>!p.title.trim())} onClick={()=>{if(editingExisting)onUpdate(premise,preview);else onPlotGenerated(premise,preview)}} className="rounded-lg bg-purple-600 px-4 py-2 text-white text-sm disabled:opacity-40">{editingExisting?'Simpan perubahan kerangka':'Gunakan kerangka ini'}</button></header>{preview.map((p,i)=><article key={i} className="rounded-xl border border-gray-800 bg-gray-900/60 p-4 space-y-2"><p className="text-xs text-purple-300">Bab {i+1}</p>{([['title','Judul'],['arc','Arc / volume'],['story_beat','Peristiwa utama'],['goal','Tujuan'],['ending','Ending']] as const).map(([k,label])=><label key={k} className="block text-xs text-gray-400">{label}<textarea value={p[k]||''} onChange={e=>setPreview(prev=>prev.map((x,j)=>j===i?{...x,[k]:e.target.value}:x))} rows={k==='title'||k==='arc'?1:2} className="mt-1 w-full rounded-lg border border-gray-700 bg-gray-950 p-2 text-sm text-gray-100"/></label>)}</article>)}</section>}
     {errorMessage&&<p role="alert" className="max-w-xl mx-auto px-4 py-3 text-amber-300 text-sm">{errorMessage}</p>}
 </div>
   );

@@ -79,7 +79,7 @@ export async function generatePlotOutline(premise: string, targetBabCount: numbe
   const characterContext = await buildCharacterContext();
   const worldContext = await buildWorldContext();
 
-  const systemPrompt = `Author's writing brief: ${await writingBrief()}\nYou are a master narrative designer. Generate a plot outline for a novel. You must output a valid JSON object where each key represents a chapter (e.g., 'chapter_1') and the value matches this exact interface: { title: string, chapter_type: 'Action/Scene' | 'Reaction/Sequel', story_beat: string, goal: string, ending: string, arc: string }. 
+  const systemPrompt = `[FICTIFY:OUTLINE] Author's writing brief: ${await writingBrief()}\nYou are a master narrative designer. Generate a plot outline for a novel. You must output a valid JSON object where each key represents a chapter (e.g., 'chapter_1') and the value matches this exact interface: { title: string, chapter_type: 'Action/Scene' | 'Reaction/Sequel', story_beat: string, goal: string, ending: string, arc: string }. 
 STRICT RULES:
 1. Map out the story beats logically across the total requested chapters (e.g., Setup, Inciting Incident, Midpoint, Climax, Resolution).
 2. Choose the chapter type according to narrative needs. Vary pacing organically; do not force alternating chapter types or artificial cliffhangers.

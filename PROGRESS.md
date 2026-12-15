@@ -24,3 +24,6 @@ User feedback: outline/draft-only flow hides the common action of extending the 
 
 ## Author-first hotfix candidate
 Base main 4815696c5d367f39bee2b304fc4a395d6e6c87b6. User requests automatic chapter title and unrestricted approval. Approval commits locally without AI memory or score gates, keeps existing prose; memory best effort before subsequent chapter. Explicit title action in editor. CI and production pending. No database changes.
+
+## Auto Novel chapter materialization hotfix
+Every generated outline title becomes a real chapter node in IndexedDB immediately by default, with optional outline preview. Old outlines repaired on load; outline updates reuse existing IDs and preserve prose, surplus chapters detached rather than deleted. Selected empty chapter can be generated without duplicate node; progress counts written chapters rather than placeholders. Added mock-provider regression for five generated titles and preservation of prior prose. Build/browser checks pending; production not verified.

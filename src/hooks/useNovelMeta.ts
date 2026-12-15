@@ -1,6 +1,7 @@
-import { plainText, escapeHTML,activeWorkspaceId } from '../utils/project';
+import { escapeHTML,activeWorkspaceId } from '../utils/project';
 import { digest,chapterProse,outlineIndex,outlineChapters,extractMemory,validRecord,reconstructLore,canonContext } from '../utils/canonicalMemory';
 import { runNarrative } from '../utils/narrativeEngine';
+import { numberedOutline, materializeOutline, filledOutlineCount } from '../utils/outlineChapters';
 import { getAISettings } from '../utils/ai';
 import { getStoryBible,writingBrief } from '../utils/storyBible';
 import { buildStoryMemory } from '../utils/storyMemory';
@@ -34,7 +35,7 @@ interface UseNovelMetaReturn {
   markChapterEdited:(id:string)=>void;
   setNovelMeta: React.Dispatch<React.SetStateAction<NovelMeta | null>>;
   setIsGenerating: React.Dispatch<React.SetStateAction<boolean>>;
-  loadNovelMeta: () => Promise<void>;
+  loadNovelMeta: (nodes:StoryNode[],setNodes:SetNodes) => Promise<void>;
   handlePlotGenerated: (
     premise: string,
     plotInduk: ChapterMeta[],
@@ -84,8 +85,20 @@ export function useNovelMeta(): UseNovelMetaReturn {
     const records={...meta.memoryRecords};delete records[id];
     saveNovelMeta({...meta,chapterSummaries:summaries,memoryRecords:records,memoryStale:true});
   },[saveNovelMeta]);
-  const loadNovelMeta = useCallback(async () => {
-    try {updateMemoryState(await getMetaFromDB());}catch{window.dispatchEvent(new Event('fictify-save-error'));}
+  const loadNovelMeta = useCallback(async (nodes:StoryNode[],setNodes:SetNodes) => {
+    try {
+      const old=await getMetaFromDB();
+      if(!old||!old.plotInduk.length){updateMemoryState(old);return;}
+      // Upgrade old projects that only materialized the opening chapter, without another AI request.
+      const meta={...old,outlineId:old.outlineId||crypto.randomUUID()};
+      const restored=materializeOutline(nodes,meta,old);
+      const count=filledOutlineCount(restored.nodes,meta);
+      const next={...meta,generatedBabCount:count,isComplete:old.isComplete||count>=meta.plotInduk.length};
+      if(restored.changed||next.outlineId!==old.outlineId||count!==old.generatedBabCount||next.isComplete!==old.isComplete){
+        await persistManuscript(restored.nodes,next);setNodes(restored.nodes);
+      }
+      updateMemoryState(next);
+    }catch{window.dispatchEvent(new Event('fictify-save-error'));}
   },[updateMemoryState]);
 
   const handlePlotGenerated = useCallback((
@@ -99,57 +112,36 @@ export function useNovelMeta(): UseNovelMetaReturn {
     setActiveTab: (tab: 'world' | 'character' | 'chapter' | 'chat' | 'notes' | 'outliner' | 'cover' | 'cloud' | 'mindmap' | 'continuity' | 'bible') => void,
     showToast: (msg: string) => void,
   ) => {
-    if (!plotInduk.length || generationLock.current) return;
-    if (novelMeta?.pendingDraft) {showToast('Selesaikan atau buang draf yang tertunda terlebih dahulu.');return;}
-    if (novelMeta && !confirm('Ganti kerangka novel aktif? Bab lama tetap tersimpan.')) return;
-    const numberedPlotInduk = plotInduk.map((plot, i) => {
-      const alreadyNumbered = /^Bab\s*\d+:/i.test(plot.title);
-      return {
-        ...plot,
-        title: alreadyNumbered ? plot.title : `Bab ${i + 1}: ${plot.title}`,
-      };
-    });
-
-    const outlineId=crypto.randomUUID();
-    const meta: NovelMeta = {
-      outlineId,
-      premise,
-      targetBabCount: numberedPlotInduk.length,
-      plotInduk: numberedPlotInduk,
-      generatedBabCount: 1,
-      chapterSummaries: {},
-      isComplete: false,
-      loreState: emptyLoreState(),
-      memoryRecords:{},
-    };
-    const firstPlot = numberedPlotInduk[0];
-    const newId = `ch-gen-${Date.now()}-0`;
-    const firstChapter: StoryNode = {
-      id: newId,
-      title: firstPlot.title,
-      type: 'chapter',
-      parentId: null,
-      outlineIndex: 0,
-      outlineId,
-      content: `<h2>${escapeHTML(firstPlot.title)}</h2><p></p>`
-    };
-
-    if (editor) {
-      const existingChapters = nodes.filter(n => n.type === 'chapter');
-      const existingContent = editor.getHTML();
-      let baseNodes = existingChapters.length > 0
-        ? nodes.map(n => n.id === activeChapterId ? { ...n, content: existingContent } : n)
-        : nodes;
-      const empty=baseNodes.length===1 && baseNodes[0].type==='chapter' && !plainText(baseNodes[0].content||'');
-      const finalNodes = empty?[firstChapter]:[...baseNodes, firstChapter];
-      generationLock.current=true;
-      setIsGenerating(true);
-      void persistManuscript(finalNodes,meta).then(()=>{
-        updateMemoryState(meta);setNodes(finalNodes);setActiveChapterId(newId);setActiveTab('chapter');
-        showToast('Kerangka tersimpan. Mulai menulis Bab 1.');
-      }).catch(()=>showToast('Gagal menyimpan kerangka. Naskah lama dipertahankan.')).finally(()=>{generationLock.current=false;setIsGenerating(false);});
+    if(!plotInduk.length||generationLock.current)return;
+    const previous=metaRef.current;
+    const numberedPlotInduk=numberedOutline(plotInduk);
+    if(previous?.pendingDraft&&previous.pendingDraft.outlineIndex>=numberedPlotInduk.length){
+      showToast('Simpan draf yang berada di luar kerangka baru terlebih dahulu agar draf tidak hilang.');return;
     }
-  }, [updateMemoryState, novelMeta]);
+    const outlineId=previous?.outlineId||crypto.randomUUID();
+    const meta:NovelMeta={
+      ...previous,
+      outlineId,premise,targetBabCount:numberedPlotInduk.length,plotInduk:numberedPlotInduk,
+      generatedBabCount:0,chapterSummaries:previous?.chapterSummaries||{},isComplete:false,
+      loreState:previous?.loreState||emptyLoreState(),memoryRecords:previous?.memoryRecords||{},
+      memoryStale:true,
+    };
+    if(meta.pendingDraft)meta.pendingDraft={...meta.pendingDraft,title:numberedPlotInduk[meta.pendingDraft.outlineIndex].title};
+    const base=editor?nodes.map(n=>n.id===activeChapterId?{...n,content:editor.getHTML()}:n):nodes;
+    // A truly empty default starter chapter can be replaced; all other chapters survive.
+    const isStarter=!previous&&base.length===1&&base[0].type==='chapter'&&/^Bab\s*1(?::\s*Bab Baru)?$/i.test(base[0].title)&&!chapterProse(base[0]).trim();
+    const result=materializeOutline(isStarter?[]:base,meta,previous||meta,true);
+    meta.generatedBabCount=filledOutlineCount(result.nodes,meta);
+    meta.isComplete=meta.generatedBabCount>=meta.targetBabCount;
+    const first=result.planned.find(n=>!chapterProse(n).trim())||result.planned[0];
+    generationLock.current=true;setIsGenerating(true);setError('');
+    void persistManuscript(result.nodes,meta).then(()=>{
+      try{localStorage.removeItem('fictify-editor-recovery');}catch{/* committed */}
+      if(editor&&first.id===activeChapterId)editor.commands.setContent(first.content||'',{emitUpdate:false});
+      updateMemoryState(meta);setNodes(result.nodes);setActiveChapterId(first.id);setActiveTab('chapter');
+      showToast(result.planned.length+' judul bab dimasukkan ke struktur buku.');
+    }).catch(()=>showToast('Gagal menyimpan kerangka. Naskah lama dipertahankan.')).finally(()=>{generationLock.current=false;setIsGenerating(false);});
+  },[updateMemoryState]);
 
   const generateNextChapter = useCallback(async (
     editor: Editor|null,nodes:StoryNode[],activeChapterId:string,
@@ -168,11 +160,12 @@ export function useNovelMeta(): UseNovelMetaReturn {
       const active=baseNodes.find(n=>n.id===activeChapterId);
       if(!active||active.type!=='chapter')throw new Error('Buka bab aktif terlebih dahulu.');
       // Find the first unfilled plan entry regardless of which chapter is selected.
-      const index=initial.plotInduk.findIndex((_,i)=>!planned.some(n=>outlineIndex(n)===i&&chapterProse(n).trim()));
+      const selected=planned.find(n=>n.id===activeChapterId&&!chapterProse(n).trim()&&outlineIndex(n)>=0&&outlineIndex(n)<initial.plotInduk.length);
+      const index=selected?outlineIndex(selected):initial.plotInduk.findIndex((_,i)=>!planned.some(n=>outlineIndex(n)===i&&chapterProse(n).trim()));
       if(index<0)throw new Error('Semua bab dalam kerangka sudah berisi tulisan.');
       const replace=planned.find(n=>outlineIndex(n)===index&&!chapterProse(n).trim());
-      const target=initial.plotInduk[index];
-      const earlier=planned.filter(n=>outlineIndex(n)<index);
+      const target={...initial.plotInduk[index],title:replace?.title||initial.plotInduk[index].title};
+      const earlier=planned.filter(n=>outlineIndex(n)<index&&chapterProse(n).trim());
       // Flush current editor snapshot, instead of rejecting a normal autosave race.
       await persistManuscript(baseNodes,initial);
       const hash=await sourceFingerprint(baseNodes,initial);
@@ -228,13 +221,12 @@ export function useNovelMeta(): UseNovelMetaReturn {
       // If an opening/target chapter was edited after the draft, append instead of overwriting.
       const same=hadProse&&chapterProse(old!).trim()===draft.text.trim();
       const html=hadProse?canonicalHTML((old!.content||'')+(same?'':incoming)):incoming;
-      const chapter:StoryNode={...old,id,title:hadProse?old!.title:draft.title,type:'chapter',parentId:old?.parentId??null,content:html,outlineId:m.outlineId,outlineIndex:draft.outlineIndex,quality:hadProse?undefined:draft.quality};
+      const chapter:StoryNode={...old,id,title:old?.title||draft.title,type:'chapter',parentId:old?.parentId??null,content:html,outlineId:m.outlineId,outlineIndex:draft.outlineIndex,quality:hadProse?undefined:draft.quality};
       const final=old?base.map(n=>n.id===id?chapter:n):[...base,chapter];
       const records={...m.memoryRecords};delete records[id];
       const summaries={...m.chapterSummaries};delete summaries[id];
       const planned=outlineChapters(final,m);
-      const written=new Set(planned.filter(n=>chapterProse(n).trim()).map(outlineIndex));
-      const count=written.size;
+      const count=filledOutlineCount(final,m);
       const next:NovelMeta={...m,pendingDraft:undefined,memoryRecords:records,loreState:reconstructLore(planned,records),chapterSummaries:summaries,memoryStale:true,generatedBabCount:count,isComplete:m.isComplete||count>=m.targetBabCount};
       await persistManuscript(final,next);
       try{localStorage.removeItem('fictify-editor-recovery')}catch{/* data committed */}

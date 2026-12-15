@@ -1,3 +1,4 @@
+import { filledOutlineCount } from '../utils/outlineChapters';
 import { canMove } from '../utils/project';
 import { useState, useEffect, useCallback, useRef } from 'react';
 import type { StoryNode, NovelMeta } from '../types';
@@ -171,8 +172,7 @@ export function useStoryNodes(): UseStoryNodesReturn {
     }
 
     if (novelMeta && saveNovelMeta) {
-      const generated=updated.filter(n=>n.type==='chapter'&&(novelMeta.outlineId?n.outlineId===novelMeta.outlineId:n.id.startsWith('ch-gen-')));
-      const remainingGenChapters=generated.length?Math.max(...generated.map((n,i)=>(n.outlineIndex??(Number(n.id.split('-').pop())||i))+1)):0;
+      const remainingGenChapters=filledOutlineCount(updated,novelMeta);
       const chapterSummaries = { ...novelMeta.chapterSummaries };
       idsToDelete.forEach(delId => delete chapterSummaries[delId]);
       const memoryRecords={...novelMeta.memoryRecords};idsToDelete.forEach(delId=>delete memoryRecords[delId]);

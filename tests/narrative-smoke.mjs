@@ -43,7 +43,8 @@ try{
       if(delayWriter){await sleep(3500);}
       if(truncate){finishReason='MAX_TOKENS';text='Bagian bab yang terpotong';truncate=false;}
       else{text=writerCount++===0?opening:continuation;}
-    }else if(stage==='TITLE'){text='Rahasia di Balik Pintu';}
+    }else if(stage==='OUTLINE'){text=JSON.stringify(Array.from({length:5},(_,i)=>({...plot[i%3],title:'Judul Uji '+(i+1)})));}
+    else if(stage==='TITLE'){text='Rahasia di Balik Pintu';}
     else if(stage==='DIRECTOR'){text='Adegan 1: tujuan dan hambatan. Adegan 2: petunjuk serta konsekuensi.';}
     else if(stage==='CRITIC'){const scores=Object.fromEntries(['continuity','prose','character','dialogue','pacing','emotion','originality','grammar'].map(k=>[k,90]));text=JSON.stringify({scores,findings:[]});}
     else if(stage==='EDITOR'){text=writerCount===1?opening:continuation;}
@@ -96,7 +97,17 @@ try{
   assert.equal((await db('fictify-nodes')).length,1);
   console.log('PASS: optional preview, reload, echo rejection and cancel without changing manuscript');
   await dock.getByRole('button',{name:'Auto Novel',exact:true}).click();
-  await page.getByRole('button',{name:'Buat pratinjau kerangka',exact:true}).waitFor();
+  await page.getByRole('button',{name:'Buat kerangka & bab',exact:true}).waitFor();
+  await page.getByPlaceholder(/Seorang koki jenius/).fill('Misteri sebuah stasiun tua');
+  await page.getByRole('button',{name:'5 Bab',exact:true}).click();
+  await page.getByRole('button',{name:'Buat kerangka & bab',exact:true}).click();
+  await waitUntil(async()=>{const ns=await db('fictify-nodes');return ns?.filter(n=>n.outlineIndex>=0).length===5;},'outline titles not materialized');
+  const materialized=(await db('fictify-nodes')).filter(n=>n.outlineIndex>=0);
+  assert.equal(new Set(materialized.map(n=>n.id)).size,5);
+  assert.deepEqual(materialized.map(n=>n.title),Array.from({length:5},(_,i)=>'Bab '+(i+1)+': Judul Uji '+(i+1)));
+  assert.ok((await db('fictify-nodes')).some(n=>n.content.includes(seed)));
+  assert.equal((await db('fictify-novel-meta')).generatedBabCount,0);
+  console.log('PASS: Auto Novel creates every title and preserves existing manuscript');
   await page.setViewportSize({width:1440,height:900});
   await page.getByTestId('studio-sidebar').getByRole('button',{name:'Perpustakaan novel',exact:true}).click();
   await page.getByRole('heading',{name:'Perpustakaan novel',exact:true}).waitFor();
@@ -108,7 +119,7 @@ try{
   await page.getByRole('button',{name:'Balanced',exact:true}).click();
   await page.getByRole('button',{name:'Buat draf bab',exact:true}).click();
   await page.getByText('Draf lokal · belum masuk naskah',{exact:true}).waitFor();
-  assert.equal((await db('fictify-nodes')).length,1);
+  assert.equal((await db('fictify-nodes')).length,3);
   assert.doesNotMatch((await db('fictify-nodes'))[0].content,/Raka menyimpan/);
   assert.ok((await db('fictify-novel-meta')).pendingDraft);
   assert.ok(calls.some(c=>c.stage==='CRITIC'));
@@ -120,7 +131,7 @@ try{
   assert.equal(first.id,'opening');assert.match(first.content,/Raka menyimpan/);assert.ok(first.quality?.reviewed);
   assert.ok((await db('fictify-novel-meta')).memoryStale);
   assert.ok(!calls.some(c=>c.stage==='MEMORY'));
-  console.log('PASS: balanced generation, persisted preview, opening chapter approval and source-backed memory');
+  console.log('PASS: balanced generation, persisted preview, local opening chapter approval');
 
   // Reload an approved chapter containing quoted dialogue to exercise canonical HTML fingerprints.
   await page.reload();await editor.waitFor();
@@ -129,7 +140,7 @@ try{
   truncate=true;
   await page.getByRole('button',{name:'Buat draf bab',exact:true}).click();
   await page.getByText(/Jawaban AI terpotong oleh batas token/).waitFor();
-  assert.equal((await db('fictify-nodes')).length,1);
+  assert.equal((await db('fictify-nodes')).length,3);
   assert.ok(!(await db('fictify-novel-meta')).pendingDraft);
   console.log('PASS: truncated provider result rejected');
   await page.getByRole('button',{name:'Professional',exact:true}).click();
@@ -139,12 +150,12 @@ try{
   assert.equal(staged.outlineIndex,1);assert.ok(staged.quality.reviewed);
   assert.ok(calls.some(c=>c.stage==='DIRECTOR'));assert.ok(calls.some(c=>c.stage==='EDITOR'));
   assert.ok(calls.filter(c=>c.stage==='WRITER').some(c=>c.input.includes('kunci perak')));
-  assert.equal((await db('fictify-nodes')).length,1);
+  assert.equal((await db('fictify-nodes')).length,3);
   await editor.fill('Naskah diubah setelah draf dibuat. Raka menyimpan kunci perak di sakunya. Ia memeriksa peta kota dengan hati-hati sebelum kembali ke stasiun tua bersama penjaga malam yang membawa lentera.');
   await waitUntil(async()=>(await db('fictify-nodes'))[0].content.includes('Naskah diubah'),'edit not saved');
   await page.getByRole('button',{name:'Setujui & simpan bab',exact:true}).click();
   await waitUntil(async()=>!(await db('fictify-novel-meta'))?.pendingDraft,'approval failed');
-  assert.equal((await db('fictify-nodes')).length,2);
+  assert.equal((await db('fictify-nodes')).length,3);
   assert.ok((await db('fictify-nodes'))[0].content.includes('Naskah diubah'));
   await page.reload();await editor.waitFor();
   await page.getByRole('button',{name:'Buat Judul Bab Otomatis',exact:true}).click();
