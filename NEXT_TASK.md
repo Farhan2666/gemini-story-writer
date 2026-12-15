@@ -1,4 +1,4 @@
 # Next tasks
-- Check new CI run after correcting malformed YAML, verify read-aloud and classic direct-writing browser regressions, then fast-forward main and confirm production READY.
-- Test actual Indonesian device voices; mock browser tests cannot establish audio quality.
-- Implement real streaming separately after this release is stable.
+- Verify CI for persistent BYOK, classic direct writing and read-aloud; fix only real regressions, release after all tests pass, verify Vercel production.
+- Actual voice/device and live-provider checks require user's browser and API key; no real secrets in tests.
+- Streaming remains a separate targeted feature after stable release.

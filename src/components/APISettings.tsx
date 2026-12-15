@@ -53,6 +53,7 @@ const getModelsForProvider = (prov: AIProvider) => {
 export default function APISettings({ isOpen, onClose, onSaveNotify }: APISettingsProps) {
   const [provider, setProvider] = useState<AIProvider>('gemini');
   const [apiKey, setApiKey] = useState('');
+  const [rememberKey, setRememberKey] = useState(true);
   const [selectedModel, setSelectedModel] = useState('');
   const [isCustomModel, setIsCustomModel] = useState(false);
   const [customModelId, setCustomModelId] = useState('');
@@ -71,6 +72,8 @@ export default function APISettings({ isOpen, onClose, onSaveNotify }: APISettin
 
       setProvider(savedProvider);
       setApiKey(savedKey);
+      setRememberKey(localStorage.getItem('fictify-api-remember') !== 'false');
+      setShowKey(false);
       
       const presets = getModelsForProvider(savedProvider);
       const isPreset = presets.some(m => m.id === savedModel);
@@ -141,10 +144,22 @@ export default function APISettings({ isOpen, onClose, onSaveNotify }: APISettin
       return;
     }
 
-    localStorage.setItem('fictify-api-provider', provider);
-    sessionStorage.setItem('fictify-api-key', apiKey.trim());
-    localStorage.removeItem('fictify-api-key');
-    localStorage.setItem('fictify-api-model', modelToSave);
+    try {
+      // The author chooses persistence on this browser. Never include keys in project backups.
+      if (rememberKey) {
+        localStorage.setItem('fictify-api-key', apiKey.trim());
+        sessionStorage.removeItem('fictify-api-key');
+      } else {
+        sessionStorage.setItem('fictify-api-key', apiKey.trim());
+        localStorage.removeItem('fictify-api-key');
+      }
+      localStorage.setItem('fictify-api-remember', String(rememberKey));
+      localStorage.setItem('fictify-api-provider', provider);
+      localStorage.setItem('fictify-api-model', modelToSave);
+    } catch {
+      alert('Konfigurasi tidak dapat disimpan. Periksa izin penyimpanan situs di browser.');
+      return;
+    }
 
     setSaveSuccess(true);
     onSaveNotify();
@@ -161,6 +176,7 @@ export default function APISettings({ isOpen, onClose, onSaveNotify }: APISettin
       sessionStorage.removeItem('fictify-api-key');
       localStorage.removeItem('fictify-api-key');
       localStorage.removeItem('fictify-api-model');
+      localStorage.removeItem('fictify-api-remember');
       onSaveNotify();
       onClose();
     }
@@ -271,14 +287,15 @@ export default function APISettings({ isOpen, onClose, onSaveNotify }: APISettin
               <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider flex items-center gap-1">
                 <Key className="w-3 h-3 text-purple-400" /> Kunci API (API Key)
               </label>
-              {provider === 'gemini' && (
-                <span className="text-[9px] text-gray-500 font-semibold italic">Akan menggunakan key .env jika dikosongkan</span>
-              )}
+              <span className="text-[9px] text-gray-500 font-semibold">Kunci milikmu sendiri</span>
             </div>
             
             <div className="relative">
               <input
                 type={showKey ? 'text' : 'password'}
+                aria-label="Kunci API"
+                autoComplete="off"
+                spellCheck={false}
                 value={apiKey}
                 onChange={e => setApiKey(e.target.value)}
                 className="w-full bg-gray-950 border border-gray-800 rounded-xl px-4 py-3 text-gray-200 text-sm font-mono focus:outline-none focus:border-purple-500 focus:ring-1 focus:ring-purple-500/30 transition-all pr-12 placeholder-gray-600"
@@ -297,6 +314,11 @@ export default function APISettings({ isOpen, onClose, onSaveNotify }: APISettin
                 {showKey ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
             </div>
+            <label className="mt-3 flex items-start gap-2 text-xs text-gray-300">
+              <input type="checkbox" checked={rememberKey} onChange={e=>setRememberKey(e.target.checked)} className="mt-0.5 accent-purple-500"/>
+              <span>Simpan kunci API di perangkat ini</span>
+            </label>
+            <p className="mt-1 text-[11px] leading-relaxed text-gray-400">{rememberKey?'Tetap tersimpan setelah refresh atau browser ditutup, sampai kamu mereset konfigurasi atau menghapus data situs. Kunci disimpan secara lokal tanpa enkripsi tambahan; jangan aktifkan pada perangkat bersama.':'Kunci hanya tersimpan selama sesi tab browser.'} Kunci tidak disertakan dalam cadangan novel.</p>
           </div>
 
           {/* Model Selector */}

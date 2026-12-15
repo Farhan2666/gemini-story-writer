@@ -31,7 +31,7 @@ function assertComplete(reason:unknown,provider:string) {
   if(reason && reason!=='STOP'&&reason!=='stop')throw new Error('Jawaban '+provider+' tidak selesai secara normal ('+String(reason)+'). Hasil tidak diterapkan.');
 }
 
-// Mengambil pengaturan aktif dari localStorage dengan fallback ke .env.local
+// Pengaturan BYOK lokal; sesi sementara diutamakan jika pengguna memilih mode sesi.
 export function getAISettings(): AISettings {
   const provider = (localStorage.getItem('fictify-api-provider') as 'gemini' | 'openai' | 'deepseek' | 'groq' | 'openrouter') || 'gemini';
   const apiKey = sessionStorage.getItem('fictify-api-key') || localStorage.getItem('fictify-api-key') || FALLBACK_GEMINI_KEY;

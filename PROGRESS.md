@@ -45,3 +45,7 @@ User requests the old voice reading feature to work again. Old and current App u
 
 ## CI syntax repair
 Read-aloud candidate 9dfa8d5: Vercel preview READY. GitHub Actions runs 49575597009 and 49578298803 failed before starting any job. Found malformed YAML in Chromium run command (quoted scalar followed by trailing arguments); changed to a block scalar. App code unchanged; verify full browser tests before release.
+
+
+## Restore persistent BYOK settings
+User explicitly requests API key persist after refresh/browser restart. Root cause: APISettings.handleSave stored key only in sessionStorage and removed localStorage. Default restore localStorage persistence, with clearly labeled optional session-only mode and plaintext local storage warning for shared devices. Save clears conflicting session copy; reset removes both stores and preference. Existing session-only keys are not silently migrated: open settings and Save once. No provider or manuscript schema changes. Added mock browser regression for refresh/session loss, opt-out and reset. Earlier classic-writing/voice candidate still needs browser CI; not yet production verified.
